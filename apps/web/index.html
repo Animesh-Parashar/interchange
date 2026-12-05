@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%232459d6%22/%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Interchange · board</title>
+    <meta name="description" content="A broker agent that buys from other agents over x402 on Hedera. Live catalogue, tape and books." />
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="hero">
+        <h1>A broker agent that buys from other agents so you don't have to.</h1>
+        <p>
+          Interchange is an autonomous agent with its own Hedera testnet account. You pay it once over
+          <a href="https://x402.org" target="_blank" rel="noopener">x402</a>; it buys the parts of the answer from other
+          teams' live x402 endpoints, pays each of them from its own account, and keeps a margin. If a part cannot be delivered,
+          even after one substitute seller, your payment is never settled.
+        </p>
+        <p>
+          Every seller is an ENSv2 subname under <code>interchange.eth</code> on Sepolia, read at request time. Every payment
+          and every routing decision is written to Hedera Consensus Service. All figures on this page are read live from the
+          API and the Hedera mirror node.
+        </p>
+        <div class="flow">
+          <div><b>1 · Quote</b>HTTP 402 with a price: sellers' cost plus a margin.</div>
+          <div><b>2 · Verify</b>Your signed payment is checked, not yet settled.</div>
+          <div><b>3 · Buy upstream</b>Each part is bought from a seller resolved on ENS.</div>
+          <div><b>4 · Settle or not</b>You are charged only if every part arrived.</div>
+          <div><b>5 · Record</b>Money and decisions go to two public HCS topics.</div>
+        </div>
+        <p class="small"><a href="/pay/">Buy a pre-trade pack from this page →</a> &nbsp; <a href="/integrate/">Call it from code →</a></p>
+      </div>
+
+      <section>
+        <h2>Books at a glance</h2>
+        <p class="sub" id="asof">Rebuilding the books from the mirror node…</p>
+        <div class="tiles" id="tiles"></div>
+      </section>
+
+      <section>
+        <h2>Catalogue</h2>
+        <p class="sub" id="cat-sub">Loading sellers…</p>
+        <div class="panel scroll" id="catalogue"></div>
+      </section>
+
+      <section>
+        <h2>Tape</h2>
+        <p class="sub">
+          Fills recorded on the ledger topic, plus anything on the API's in-memory tape since it last started. Sell = a buyer
+          paid Interchange; buy = Interchange paid a seller. Links go to the transfer on HashScan.
+        </p>
+        <div class="panel scroll" id="tape"></div>
+      </section>
+
+      <div class="grid2">
+        <section>
+          <h2>Books</h2>
+          <p class="sub">From <code>GET /ledger</code>: each ledger line matched to its on-chain transfer.</p>
+          <div class="panel pad" id="books"></div>
+        </section>
+        <section>
+          <h2>Latest decisions</h2>
+          <p class="sub">From the decision topic on the mirror node: what the agent chose and why.</p>
+          <div class="panel pad scroll" id="decisions"></div>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/board.ts"></script>
+  </body>
+</html>
