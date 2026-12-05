@@ -45,5 +45,5 @@ export {
 } from "./pack.ts";
 export { mirrorTreasury, staticTreasury, type Balances, type Treasury } from "./balance.ts";
 export { makeDecision, emitDecision, type DecisionSink } from "./decisions.ts";
-export { requestFor, swapIntent, type RequestContext } from "./inputs.ts";
+export { requestFor, swapIntent, minUsdcOut, type RequestContext } from "./inputs.ts";
 export { teamOf } from "./team.ts";

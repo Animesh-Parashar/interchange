@@ -12,6 +12,10 @@ export interface RequestContext {
   account?: string | undefined;
   /** A live seller URL, for sellers that check another seller. */
   sampleSellerUrl?: string | undefined;
+  /** US dollars per HBAR, used to set the swap's minimum output. */
+  hbarUsd?: number | null | undefined;
+  /** Slippage the swap tolerates, in basis points (default 100). */
+  slippageBps?: number | undefined;
   now?: Date;
 }
 
@@ -21,18 +25,34 @@ const TESTNET = {
   whbar: "0.0.15058",
   usdc: "0.0.429274",
   saucerSwapRouter: "0.0.1414040",
+  /** SaucerSwap V2 fee tier of the testnet WHBAR/USDC (0.0.429274) pool: 0.15%. */
+  usdcPoolFee: 1500,
 };
 
-/** Swap intent for HBAR -> USDC on SaucerSwap, 1 HBAR in, any amount out, five minutes to run. */
+const AMOUNT_IN_TINYBAR = 100_000_000n; // 1 HBAR
+
+/**
+ * Minimum USDC out (6 decimals) for 1 HBAR at the given rate, less the slippage tolerance.
+ * Without a rate (unpaid probes only check for a 402) it falls back to 1 unit.
+ */
+export function minUsdcOut(hbarUsd: number | null | undefined, slippageBps = 100): string {
+  if (!hbarUsd || !Number.isFinite(hbarUsd) || hbarUsd <= 0) return "1";
+  const expected = BigInt(Math.floor(hbarUsd * 1e6 * Number(AMOUNT_IN_TINYBAR / 100_000_000n)));
+  const min = (expected * BigInt(10_000 - Math.min(Math.max(slippageBps, 0), 10_000))) / 10_000n;
+  return (min > 0n ? min : 1n).toString();
+}
+
+/** Swap intent for HBAR -> USDC on SaucerSwap: 1 HBAR in, minimum out from the market rate, five minutes to run. */
 export function swapIntent(ctx: RequestContext) {
   const now = ctx.now ?? new Date();
   return {
     kind: "SWAP_EXACT_IN",
     tokenIn: longZero(TESTNET.whbar),
     tokenOut: longZero(TESTNET.usdc),
-    amountIn: "100000000",
-    minAmountOut: "1",
+    amountIn: AMOUNT_IN_TINYBAR.toString(),
+    minAmountOut: minUsdcOut(ctx.hbarUsd, ctx.slippageBps),
     target: longZero(TESTNET.saucerSwapRouter),
+    poolFee: TESTNET.usdcPoolFee,
     deadline: Math.floor(now.getTime() / 1000) + 300,
   };
 }

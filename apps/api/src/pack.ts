@@ -82,6 +82,7 @@ export function createRouterRuntime(o: RouterRuntimeOptions) {
     pair: "HBAR-USDC",
     account: o.routerAccount,
     sampleSellerUrl: sample(),
+    slippageBps: Number(env.PACK_SLIPPAGE_BPS ?? 100),
     ...over,
   });
 
@@ -139,7 +140,7 @@ export function createRouterRuntime(o: RouterRuntimeOptions) {
 
   async function plan(orderId: string, body: PackBody): Promise<PlanResult> {
     const [balances, hbarUsd] = await Promise.all([o.treasury.balances(), o.treasury.hbarUsd()]);
-    const ctx = ctxFor({ pool: body.pool });
+    const ctx = ctxFor({ pool: body.pool, hbarUsd });
     return planPack(
       orderId,
       catalogue.list(),
@@ -158,7 +159,7 @@ export function createRouterRuntime(o: RouterRuntimeOptions) {
     );
   }
 
-  return { catalogue, book, prober, refreshCategories, plan, orders, margin, ctxFor, doBuy };
+  return { catalogue, book, prober, refreshCategories, plan, orders, margin, ctxFor, doBuy, hbarUsd: () => o.treasury.hbarUsd() };
 }
 
 export type RouterRuntime = ReturnType<typeof createRouterRuntime>;
@@ -266,7 +267,7 @@ export function packRoute(rt: RouterRuntime, paywall: Paywall, o: Pick<RouterRun
       quotes.clear(); // the next buyer gets a fresh quote
       const decisions: Decision[] = [];
       for (const d of p.decisions) decisions.push(await emitDecision(o.onDecision, d));
-      const ctx = rt.ctxFor({ pool: body.pool });
+      const ctx = rt.ctxFor({ pool: body.pool, hbarUsd: await rt.hbarUsd() });
       try {
         const r = await composePack({
           plan: p,

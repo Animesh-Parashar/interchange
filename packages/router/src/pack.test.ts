@@ -186,3 +186,12 @@ test("no substitute from a fresh team: the order fails with a ROUTE decision say
   );
   assert.equal(decisions[0]!.chosen, null);
 });
+
+test("swap intent sets a minimum output from the HBAR/USD rate", async () => {
+  const { swapIntent, minUsdcOut } = await import("./inputs.ts");
+  assert.equal(minUsdcOut(0.05, 100), "49500"); // 1 HBAR at $0.05, 1% slippage
+  assert.equal(minUsdcOut(null), "1");
+  const intent = swapIntent({ pair: "HBAR-USDC", hbarUsd: 0.0444, slippageBps: 50 });
+  assert.equal(intent.minAmountOut, "44178");
+  assert.equal(intent.poolFee, 1500);
+});
