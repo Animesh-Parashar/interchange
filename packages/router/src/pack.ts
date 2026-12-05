@@ -21,8 +21,12 @@ import {
 export const PACK_CATEGORIES = ["price-signal", "risk", "pool-health"] as const satisfies readonly Category[];
 export type PackCategory = (typeof PACK_CATEGORIES)[number];
 
-/** Added to a preferred seller's score when choosing the three parts (not shown in its score). */
-export const PREFER_BONUS = 0.15;
+/**
+ * Added to a preferred seller's score when choosing the three parts (not shown in its score).
+ * Larger than any score difference, so a buyable preferred seller is always taken unless it
+ * would leave another category without a seller from a different team.
+ */
+export const PREFER_BONUS = 1;
 
 export interface PackPlan {
   orderId: string;

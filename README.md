@@ -65,7 +65,7 @@ price       = cheapest cost in the category / this seller's cost     (USDC conve
 freshness   = 0.5 ^ (hours since the last passing check / 6)
 ```
 
-Sellers are excluded, with the reason recorded, when pruned, priced in an asset the router does not hold or cap, short of balance in that asset, above the per-call cap, or unable to serve the request. The pack takes one seller per category from three different teams (the assignment with the highest total score); a ROUTE decision lists the candidates, the choice and the skipped sellers.
+Sellers are excluded, with the reason recorded, when pruned, priced in an asset the router does not hold or cap, short of balance in that asset, above the per-call cap, or unable to serve the request. The pack takes one seller per category from three different teams (the assignment with the highest total score; sellers named in `PACK_PREFER` are taken whenever they are buyable); a ROUTE decision lists the candidates, the choice and the skipped sellers.
 
 **Pricing.**
 
