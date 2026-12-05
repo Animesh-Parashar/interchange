@@ -40,6 +40,10 @@ export interface Facts {
     ordersSeenLast24h: number;
     expectedOrders: number;
     pendingUsdc: number;
+    /** USDC the policy wants on hand: the larger of keepUsdcForOrders and the expected orders, times the per-order spend. */
+    targetUsdc: number;
+    /** How much USDC is missing to reach the target (0 when covered). */
+    shortfallUsdc: number;
     usdcSellers: string[];
   };
   runwayOrders: { usdc: number | null; hbar: number | null };

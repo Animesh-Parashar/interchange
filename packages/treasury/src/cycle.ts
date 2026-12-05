@@ -120,6 +120,7 @@ async function observe(d: CycleDeps, id: string, execute: boolean): Promise<Obse
   const [at1, atMax] = await Promise.all([quoteAt(1), quoteAt(p.maxSwapHbar)]);
   const usdcBal = balances.tokens[usdc] ?? 0n;
   const swapped = swappedOn(d.store.load(), dayOf(now));
+  const target = dem.usdcPerOrder * BigInt(Math.max(p.usdcOrders, dem.expectedOrders));
   const facts: Facts = {
     balances: { hbar: tinybarToHbar(balances.hbar), usdc: usdcNum(usdcBal) },
     demand: {
@@ -129,6 +130,8 @@ async function observe(d: CycleDeps, id: string, execute: boolean): Promise<Obse
       ordersSeenLast24h: dem.ordersSeen,
       expectedOrders: dem.expectedOrders,
       pendingUsdc: usdcNum(dem.pendingUsdc),
+      targetUsdc: usdcNum(target),
+      shortfallUsdc: usdcNum(target > usdcBal ? target - usdcBal : 0n),
       usdcSellers: dem.usdcParts.map((u) => `${u.ens} ${fmtUsdc(BigInt(u.price))} USDC (${u.category})`),
     },
     runwayOrders: {
