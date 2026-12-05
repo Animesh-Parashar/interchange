@@ -1,17 +1,18 @@
 // Pays an x402 URL on Hedera as a buyer, for trying the paywall end to end.
-//   BUYER_ACCOUNT_ID=0.0.x BUYER_PRIVATE_KEY=0x... node --import tsx packages/payin/src/pay-cli.ts <url> [maxTinybar] [paymentId]
-// Pays in HBAR only, capped at maxTinybar (default 0.5 HBAR).
+//   BUYER_ACCOUNT_ID=0.0.x BUYER_PRIVATE_KEY=0x... node --import tsx packages/payin/src/pay-cli.ts <url> [maxTinybar] [paymentId] [jsonBody]
+// Pays in HBAR only, capped at maxTinybar (default 0.5 HBAR). With a JSON body the request is a POST.
 import { x402Client, wrapFetchWithPayment, decodePaymentResponseHeader } from "@x402/fetch";
 import { createClientHederaSigner, PrivateKey } from "@x402/hedera";
 import { ExactHederaScheme } from "@x402/hedera/exact/client";
 import { PAYMENT_IDENTIFIER, appendPaymentIdentifierToExtensions } from "@x402/extensions/payment-identifier";
 import { hashscanTx } from "@ix/shared";
 
-const [url, maxTinybar = "50000000", paymentId] = process.argv.slice(2);
+const [url, maxTinybar = "50000000", paymentIdArg, jsonBody] = process.argv.slice(2);
+const paymentId = paymentIdArg || undefined;
 const account = process.env.BUYER_ACCOUNT_ID;
 const key = process.env.BUYER_PRIVATE_KEY;
 if (!url || !account || !key) {
-  console.error("usage: BUYER_ACCOUNT_ID=.. BUYER_PRIVATE_KEY=.. pay-cli.ts <url> [maxTinybar] [paymentId]");
+  console.error("usage: BUYER_ACCOUNT_ID=.. BUYER_PRIVATE_KEY=.. pay-cli.ts <url> [maxTinybar] [paymentId] [jsonBody]");
   process.exit(2);
 }
 
@@ -29,7 +30,10 @@ const client = new x402Client()
     },
   });
 
-const res = await wrapFetchWithPayment(fetch, client)(url);
+const init: RequestInit = jsonBody
+  ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(JSON.parse(jsonBody)) }
+  : {};
+const res = await wrapFetchWithPayment(fetch, client)(url, init);
 console.log(`status ${res.status}`);
 console.log(await res.text());
 const receipt = res.headers.get("PAYMENT-RESPONSE");
