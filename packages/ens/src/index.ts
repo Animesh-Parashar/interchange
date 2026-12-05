@@ -6,6 +6,7 @@ import * as names from "./names.ts";
 import type { RouterOnlyKey, SellerListing } from "./records.ts";
 import { createSellerResolver, type SellerResolver } from "./resolve.ts";
 
+export * from "./abi.ts";
 export * from "./client.ts";
 export * from "./encoding.ts";
 export * from "./records.ts";
