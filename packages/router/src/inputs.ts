@@ -12,10 +12,22 @@ export interface RequestContext {
   account?: string | undefined;
   /** A live seller URL, for sellers that check another seller. */
   sampleSellerUrl?: string | undefined;
-  /** US dollars per HBAR, used to set the swap's minimum output. */
+  /** US dollars per HBAR from the network exchange rate; the swap's reference price when `swapRef` is absent. */
   hbarUsd?: number | null | undefined;
-  /** Slippage the swap tolerates, in basis points (default 100). */
+  /**
+   * Reference HBAR/USD for the swap's minimum output, preferred over `hbarUsd`: Chainlink HBAR/USD on
+   * Hedera, or a price bought from a price-signal seller. Risk sellers check the minimum against Chainlink,
+   * which can sit a percent or more above the network exchange rate.
+   */
+  swapRef?: { price: number; source: string } | null | undefined;
+  /** Slippage the swap tolerates below the reference price, in basis points (default 50). */
   slippageBps?: number | undefined;
+  /** HBAR in, in tinybar (default 1 HBAR). */
+  amountIn?: bigint | undefined;
+  /** A higher minimum output to use instead, e.g. from a fresh pool quote; never lowers the reference floor. */
+  minAmountOut?: bigint | string | undefined;
+  /** Why the swap is wanted, for sellers that read a memo. */
+  memo?: string | undefined;
   now?: Date;
 }
 
@@ -30,30 +42,49 @@ const TESTNET = {
 };
 
 const AMOUNT_IN_TINYBAR = 100_000_000n; // 1 HBAR
+export const DEFAULT_SLIPPAGE_BPS = 50;
 
 /**
- * Minimum USDC out (6 decimals) for 1 HBAR at the given rate, less the slippage tolerance.
- * Without a rate (unpaid probes only check for a 402) it falls back to 1 unit.
+ * Minimum USDC out (6 decimals) for `amountIn` tinybar at the given HBAR/USD price, less the slippage
+ * tolerance. The price is taken to 8 decimals and the output rounded down the way an on-chain Chainlink
+ * consumer does (amountIn * answer * 1e6 / 1e16), so a minimum set from a Chainlink answer with slippage
+ * at or under a checker's tolerance is never below that checker's floor.
+ * Without a price (unpaid probes only check for a 402) it falls back to 1 unit.
  */
-export function minUsdcOut(hbarUsd: number | null | undefined, slippageBps = 100): string {
-  if (!hbarUsd || !Number.isFinite(hbarUsd) || hbarUsd <= 0) return "1";
-  const expected = BigInt(Math.floor(hbarUsd * 1e6 * Number(AMOUNT_IN_TINYBAR / 100_000_000n)));
-  const min = (expected * BigInt(10_000 - Math.min(Math.max(slippageBps, 0), 10_000))) / 10_000n;
+export function minUsdcOut(hbarUsd: number | null | undefined, slippageBps = DEFAULT_SLIPPAGE_BPS, amountIn = AMOUNT_IN_TINYBAR): string {
+  if (!hbarUsd || !Number.isFinite(hbarUsd) || hbarUsd <= 0 || amountIn <= 0n) return "1";
+  const answer = BigInt(Math.round(hbarUsd * 1e8));
+  const expected = (amountIn * answer * 1_000_000n) / 10n ** 16n;
+  const min = (expected * BigInt(10_000 - Math.min(Math.max(Math.floor(slippageBps), 0), 10_000))) / 10_000n;
   return (min > 0n ? min : 1n).toString();
 }
 
-/** Swap intent for HBAR -> USDC on SaucerSwap: 1 HBAR in, minimum out from the market rate, five minutes to run. */
+/** The price the swap's minimum output is set from: the reference price when given, else the network rate. */
+export function swapPrice(ctx: Pick<RequestContext, "swapRef" | "hbarUsd">): { price: number; source: string } | null {
+  if (ctx.swapRef && Number.isFinite(ctx.swapRef.price) && ctx.swapRef.price > 0) return ctx.swapRef;
+  if (ctx.hbarUsd && Number.isFinite(ctx.hbarUsd) && ctx.hbarUsd > 0) return { price: ctx.hbarUsd, source: "hedera-exchange-rate" };
+  return null;
+}
+
+/**
+ * Swap intent for HBAR -> USDC (0.0.429274) on SaucerSwap V2 through the WHBAR/USDC 0.15% pool: 1 HBAR in
+ * unless set, minimum out from the reference price (or a higher pool-based minimum), five minutes to run.
+ */
 export function swapIntent(ctx: RequestContext) {
   const now = ctx.now ?? new Date();
+  const amountIn = ctx.amountIn ?? AMOUNT_IN_TINYBAR;
+  const floor = BigInt(minUsdcOut(swapPrice(ctx)?.price, ctx.slippageBps, amountIn));
+  const asked = ctx.minAmountOut === undefined ? 0n : BigInt(ctx.minAmountOut);
   return {
     kind: "SWAP_EXACT_IN",
     tokenIn: longZero(TESTNET.whbar),
     tokenOut: longZero(TESTNET.usdc),
-    amountIn: AMOUNT_IN_TINYBAR.toString(),
-    minAmountOut: minUsdcOut(ctx.hbarUsd, ctx.slippageBps),
+    amountIn: amountIn.toString(),
+    minAmountOut: (asked > floor ? asked : floor).toString(),
     target: longZero(TESTNET.saucerSwapRouter),
     poolFee: TESTNET.usdcPoolFee,
     deadline: Math.floor(now.getTime() / 1000) + 300,
+    ...(ctx.memo ? { memo: ctx.memo.slice(0, 280) } : {}),
   };
 }
 
