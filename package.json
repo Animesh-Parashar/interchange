@@ -1,0 +1,25 @@
+{
+  "name": "interchange",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "dev": "pnpm --filter @ix/api dev",
+    "start": "pnpm --filter @ix/api start",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --import tsx --test 'packages/*/src/**/*.test.ts' 'apps/*/src/**/*.test.ts'",
+    "setup:topics": "node --env-file=.env --import tsx scripts/create-topics.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@ix/ledger": "workspace:*",
+    "@hashgraph/sdk": "2.81.0"
+  }
+}
