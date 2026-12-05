@@ -14,7 +14,8 @@
     "setup:topics": "node --env-file=.env --import tsx scripts/create-topics.ts",
     "buy:once": "node --env-file=.env --import tsx scripts/buy-once.ts",
     "ledger:backfill": "node --env-file=.env --import tsx packages/ledger/scripts/backfill.ts",
-    "ledger:identity": "node --env-file=.env --import tsx packages/ledger/scripts/identity.ts"
+    "ledger:identity": "node --env-file=.env --import tsx packages/ledger/scripts/identity.ts",
+    "categorise": "node --env-file=.env --import tsx apps/api/src/categorise-cli.ts"
   },
   "devDependencies": {
     "@types/node": "22",
