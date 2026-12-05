@@ -24,7 +24,8 @@ import {
   userRegistrySalt,
 } from "./encoding.ts";
 import { sellerGrantCalls, sellerKeyGrants, sellerRecordCalls, sellerTextRecords, type SellerListing } from "./records.ts";
-import { recordsToSeller, type SellerRecords } from "./resolve.ts";
+import { createSellerResolver, recordsToSeller, type SellerRecords } from "./resolve.ts";
+import type { EnsReader } from "./client.ts";
 
 const SELLER: Address = getAddress("0x1504a0b1c2d3e4f5061728394a5b6c7d8e9f2188");
 const listing: SellerListing = {
@@ -155,4 +156,38 @@ test("listing records map back to a Seller", () => {
   assert.equal(fresh?.status, "unverified");
   assert.equal(recordsToSeller(name, { ...records, text: { ...records.text, [ENS_TEXT.price]: "cheap" } }), null);
   assert.equal(recordsToSeller(name, { ...records, text: { ...records.text, [ENS_TEXT.agentEndpointX402]: "" } }), null);
+});
+
+test("seller resolver caches for ttlMs, refreshes after, and serves the last answer on RPC failure", async () => {
+  const name = "naysayer.interchange.eth";
+  const text = Object.fromEntries(sellerTextRecords(listing)) as SellerRecords["text"];
+  const records: SellerRecords = {
+    text,
+    data: { [ENS_DATA.paymentPreference]: paymentPreferenceFor(listing.asset), [ENS_DATA.accountsHedera]: "0x" },
+  };
+  let calls = 0;
+  let price = "10000";
+  let failing = false;
+  const load = async () => {
+    calls++;
+    if (failing) throw new Error("rpc down");
+    const r = { ...records, text: { ...records.text, [ENS_TEXT.price]: price } };
+    return { seller: recordsToSeller(name, r)!, resolver: SELLER, records: r };
+  };
+  const reader = {} as EnsReader; // never touched: load is injected
+  const cached = createSellerResolver(reader, { ttlMs: 60_000, load });
+  assert.equal((await cached.resolveSeller(name))?.price, "10000");
+  price = "20000";
+  assert.equal((await cached.resolveSeller(name.toUpperCase()))?.price, "10000");
+  assert.equal(calls, 1);
+  cached.invalidate(name);
+  assert.equal((await cached.resolveSeller(name))?.price, "20000");
+
+  const live = createSellerResolver(reader, { ttlMs: 0, load });
+  price = "30000";
+  assert.equal((await live.resolveSeller(name))?.price, "30000");
+  failing = true;
+  assert.equal((await live.resolveSeller(name))?.price, "30000");
+  const cold = createSellerResolver(reader, { ttlMs: 0, load });
+  await assert.rejects(cold.resolveSeller(name), /rpc down/);
 });

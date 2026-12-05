@@ -1,5 +1,7 @@
 // Read a seller listing from ENS: registry state first, then records through the Universal Resolver.
 import {
+  BaseError,
+  ContractFunctionRevertedError,
   decodeAbiParameters,
   decodeFunctionResult,
   encodeFunctionData,
@@ -48,17 +50,36 @@ const multicallAbi = [
   },
 ] as const;
 
+const SUBREGISTRY_TTL_MS = 5 * 60_000;
+const subregistryCache = new Map<string, { at: number; value: Promise<Address> }>();
+
+/**
+ * Registry that holds the subnames of a .eth parent. Cached for a few minutes: if the parent lapses,
+ * the Universal Resolver stops resolving its subnames anyway, which resolveSellerUncached also checks.
+ */
+export function parentSubregistry(r: EnsReader, parentName: string): Promise<Address> {
+  const key = `${r.addresses.ethRegistry}:${parentName}`;
+  const hit = subregistryCache.get(key);
+  if (hit && Date.now() - hit.at < SUBREGISTRY_TTL_MS) return hit.value;
+  const { label, parent } = splitName(parentName);
+  const value =
+    parent === "eth"
+      ? r.publicClient.readContract({
+          address: r.addresses.ethRegistry,
+          abi: userRegistryAbi,
+          functionName: "getSubregistry",
+          args: [label],
+        })
+      : Promise.resolve(zeroAddress);
+  subregistryCache.set(key, { at: Date.now(), value });
+  value.catch(() => subregistryCache.delete(key));
+  return value;
+}
+
 /** Registry check: the subname exists, is unexpired, and has a resolver. Returns that resolver or null. */
 export async function registryResolver(r: EnsReader, ensName: string): Promise<Address | null> {
   const { label, parent } = splitName(ensName);
-  const { label: parentLabel, parent: tld } = splitName(parent);
-  if (tld !== "eth") return null;
-  const registry = await r.publicClient.readContract({
-    address: r.addresses.ethRegistry,
-    abi: userRegistryAbi,
-    functionName: "getSubregistry",
-    args: [parentLabel],
-  });
+  const registry = await parentSubregistry(r, parent);
   if (registry === zeroAddress) return null;
   const [state, resolver] = await Promise.all([
     r.publicClient.readContract({ address: registry, abi: userRegistryAbi, functionName: "getState", args: [labelId(label)] }),
@@ -66,7 +87,7 @@ export async function registryResolver(r: EnsReader, ensName: string): Promise<A
   ]);
   const now = BigInt(Math.floor(Date.now() / 1000));
   if (state.status !== STATUS.REGISTERED || state.expiry <= now || resolver === zeroAddress) return null;
-  return resolver;
+  return getAddress(resolver);
 }
 
 /** All listing records in one Universal Resolver call (resolve(name, multicall([...]))). */
@@ -130,12 +151,25 @@ export function recordsToSeller(ensName: string, rec: SellerRecords): Seller | n
 /** Resolve without caching. Null when the name is not live in the registry or its listing is malformed. */
 export async function resolveSellerUncached(r: EnsReader, ensName: string): Promise<ResolvedSeller | null> {
   const name = ensName.toLowerCase();
-  const regResolver = await registryResolver(r, name);
-  if (!regResolver) return null;
-  const { resolver, records } = await readSellerRecords(r, name);
-  if (resolver !== getAddress(regResolver)) return null; // registry and UR disagree: do not trust records
+  // Issued together so the client batches them into one multicall round trip.
+  const [reg, ur] = await Promise.allSettled([registryResolver(r, name), readSellerRecords(r, name)]);
+  if (reg.status === "rejected") throw reg.reason;
+  if (!reg.value) return null; // not registered, expired, or no resolver: ignore whatever the resolver still stores
+  if (ur.status === "rejected") {
+    if (isResolutionError(ur.reason)) return null;
+    throw ur.reason;
+  }
+  const { resolver, records } = ur.value;
+  if (resolver !== reg.value) return null; // registry and UR disagree: do not trust records
   const seller = recordsToSeller(name, records);
   return seller ? { seller, resolver, records } : null;
+}
+
+/** UR reverts meaning "this name does not resolve" (as opposed to RPC failures). */
+function isResolutionError(e: unknown): boolean {
+  if (!(e instanceof BaseError)) return false;
+  const revert = e.walk((x) => x instanceof ContractFunctionRevertedError);
+  return revert instanceof ContractFunctionRevertedError;
 }
 
 export type SellerResolver = {
@@ -151,7 +185,11 @@ export type SellerResolver = {
  * Cached resolver for the request path. `ttlMs` defaults to ENS_CACHE_TTL_MS or 30s;
  * set it low (or 0) to show a record change taking effect on the next request.
  */
-export function createSellerResolver(r: EnsReader, opts: { ttlMs?: number } = {}): SellerResolver {
+export function createSellerResolver(
+  r: EnsReader,
+  opts: { ttlMs?: number; load?: (ensName: string) => Promise<ResolvedSeller | null> } = {},
+): SellerResolver {
+  const load = opts.load ?? ((name: string) => resolveSellerUncached(r, name));
   const envTtl = Number.parseInt(process.env.ENS_CACHE_TTL_MS ?? "", 10);
   const ttlMs = opts.ttlMs ?? (Number.isFinite(envTtl) ? envTtl : 30_000);
   const cache = new Map<string, { at: number; value: Promise<ResolvedSeller | null> }>();
@@ -159,9 +197,16 @@ export function createSellerResolver(r: EnsReader, opts: { ttlMs?: number } = {}
     const key = ensName.toLowerCase();
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < ttlMs) return hit.value;
-    const value = resolveSellerUncached(r, key);
+    const value = load(key).catch(async (err) => {
+      // RPC trouble: keep serving the last good answer rather than failing the request.
+      if (hit) {
+        cache.set(key, hit);
+        return hit.value;
+      }
+      cache.delete(key);
+      throw err;
+    });
     cache.set(key, { at: Date.now(), value });
-    value.catch(() => cache.delete(key)); // never cache failures
     return value;
   };
   return {
