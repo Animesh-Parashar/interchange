@@ -143,7 +143,7 @@ export async function buySignal(o: {
   log?: (m: string) => void;
 }): Promise<BoughtSignal | null> {
   const log = o.log ?? (() => {});
-  for (const s of signalCandidates(o.sellers, o.prefer, o.maxTinybar).slice(0, o.attempts ?? 2)) {
+  for (const s of signalCandidates(o.sellers, o.prefer, o.maxTinybar).slice(0, o.attempts ?? 3)) {
     const r = await o.buy(s, {});
     o.onPurchase?.(s, r);
     const price = r.ok ? extractHbarUsd(r.body) : null;
