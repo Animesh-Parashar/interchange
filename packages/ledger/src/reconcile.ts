@@ -369,3 +369,53 @@ export function reconcile(input: ReconcileInput): Books {
     invalidMessages: invalid,
   };
 }
+
+export interface LedgerViewLine {
+  seq: number;
+  type: LedgerLine["type"];
+  label: PayerLabel;
+  counts: boolean;
+  orderId: string;
+  counterparty: string;
+  amount: string;
+  value: string;
+  asset: string;
+  txId: string;
+  ts: string;
+  status: LineStatus;
+  detail?: string;
+  hashscan: string;
+  hcsMessage: string;
+}
+
+export type LedgerView = Omit<Books, "lines"> & { notes: string[]; lines: LedgerViewLine[] };
+
+/** The books as served by GET /ledger: flat lines, each with HashScan links for the transfer and the HCS message. */
+export function ledgerView(b: Books): LedgerView {
+  return {
+    ...b,
+    notes: [
+      "Totals count only lines whose transfer was found on chain with the same amount and counterparty.",
+      "Own-test payments are shown as volume and never counted as revenue. A LOSS replaces the COST of the same transfer.",
+      "Fees are network fees paid by the router's account (x402 transfers are paid by the facilitator). Net = revenue (outside + arranged) - costs - losses - refunds - fees, per asset.",
+      "'other' lists on-chain transactions that are not trades: account setup, topics, token association, swaps and transfers in.",
+    ],
+    lines: b.lines.map((l) => ({
+      seq: l.hcs.sequenceNumber,
+      type: l.line.type,
+      label: l.line.label,
+      counts: l.status === "matched" && !(l.line.type === "REV" && l.line.label === "own-test"),
+      orderId: l.line.orderId,
+      counterparty: l.line.counterparty,
+      amount: l.line.amount,
+      value: formatAmount(l.line.asset, BigInt(l.line.amount)),
+      asset: l.line.asset,
+      txId: l.line.txId,
+      ts: l.line.ts,
+      status: l.status,
+      ...(l.detail && l.status !== "matched" ? { detail: l.detail } : {}),
+      hashscan: l.hashscan,
+      hcsMessage: l.hcs.hashscan,
+    })),
+  };
+}
