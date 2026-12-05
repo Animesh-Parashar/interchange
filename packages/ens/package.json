@@ -4,9 +4,13 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
-  "exports": { ".": "./src/index.ts" },
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
-    "register-parent": "node --env-file=../../.env --import tsx scripts/ens-register-parent.ts"
+    "register-parent": "node --env-file=../../.env --import tsx scripts/ens-register-parent.ts",
+    "list-sellers": "node --env-file=../../.env --import tsx scripts/ens-list-sellers.ts",
+    "eac-demo": "node --env-file=../../.env --import tsx scripts/ens-eac-demo.ts"
   },
   "dependencies": {
     "@ix/shared": "workspace:*",
