@@ -55,7 +55,30 @@ Two HCS topics make the agent's behaviour auditable:
 - **Ledger** (`0.0.11748897`): revenue, cost, refund and loss lines, each with a transaction ID and a payer label. Payers are labelled `outside`, `arranged` (a purchase we asked someone to make) or `own-test`. Own-test payments are never counted as revenue.
 - **Decisions** (`0.0.11748899`): every route, price, prune, refuse and swap decision, with the candidates considered and the reason.
 
-`GET /ledger` rebuilds the books from the Hedera mirror node and flags any line that does not match HCS.
+Each paid request has one order id (the buyer's x402 payment id), shared by the buyer's REV line and every upstream COST line. If Interchange paid a seller but could not charge the buyer, the payment is recorded as a LOSS. Lines are queued and written in the background with retries, so recording never slows a request.
+
+`GET /ledger` rebuilds the books from the Hedera mirror node. It reads the router's HBAR and USDC transfers and the ledger topic, and matches each line to its on-chain transfer by transaction id, amount and counterparty. The response has:
+
+- revenue from outside payers, revenue from arranged payers, and own-test volume (excluded from revenue)
+- costs, losses, network fees and net, per asset
+- the number of distinct outside counterparties and of upstream sellers paid
+- every line with HashScan links to the transfer and to its HCS message
+
+It also lists every mismatch: a transfer with no line, or a line whose transfer is missing or different. On-chain transactions that are not trades, such as account setup, topic creation, token association and swaps, are listed under `other`.
+
+```
+pnpm ledger:backfill            # dry run: lines for past payments not yet on the topic
+pnpm ledger:backfill --write    # write them (skips any transaction id already on the topic)
+```
+
+## Identity and discovery
+
+The router has an HCS-14 Universal Agent ID that wraps a `did:hedera` issued for its own account. It is listed in the [HOL Registry Broker](https://hol.org/registry) as an x402 agent, so other agents can find it. Both ids are in [`data/identity.json`](data/identity.json).
+
+```
+pnpm ledger:identity              # issue the DID and UAID once
+pnpm ledger:identity --register   # list the router in the HOL Registry Broker (never buys credits)
+```
 
 ## Treasury
 
@@ -120,4 +143,6 @@ Work in progress during the hackathon.
 
 - Working on testnet: paid `GET /buy/:ensName`. The buyer pays Interchange over x402, Interchange resolves the seller from its ENS subname, pays the seller from its own Hedera account, and settles the buyer only after the seller delivered.
 - Live on Sepolia: `interchange.eth` with seller subnames, per-seller resolvers and seller-scoped record permissions.
-- In progress: seller selection and probes, the composed pre-trade pack, the HCS ledger and `/ledger`, the board, and the treasury.
+- Working on testnet: the HCS ledger. Every settlement and upstream purchase is written to the ledger topic, past payments are backfilled, and `GET /ledger` reconciles the books against the mirror node.
+- Live: HCS-14 identity and a listing in the HOL Registry Broker (protocol x402).
+- In progress: seller selection and probes, the composed pre-trade pack, the board, and the treasury.
