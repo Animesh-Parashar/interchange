@@ -1,0 +1,205 @@
+{
+  "agentbadge.interchange.eth": {
+    "category": "other",
+    "reason": "Provides a service catalog snapshot, not price, risk, or pool data",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "bc842a1fa599c583",
+    "at": "2026-12-05T18:26:47.793Z"
+  },
+  "alih-brief.interchange.eth": {
+    "category": "risk",
+    "reason": "Provides a risk brief assessment for HBAR",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "d78b81fec519f5bc",
+    "at": "2026-12-05T18:26:38.769Z"
+  },
+  "alih-pnl.interchange.eth": {
+    "category": "risk",
+    "reason": "Provides audited revenue data for a Hedera account, serving as a risk assessment",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "2185ec5cb6830714",
+    "at": "2026-12-05T18:26:39.999Z"
+  },
+  "copay-spot.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides latest spot price for a trading pair, a direct price signal.",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "352259898b700821",
+    "at": "2026-12-05T18:26:36.927Z"
+  },
+  "darwin-flow.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Returns market signal, likely price/forecast data for trading",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "2e9aa35c048b58e0",
+    "at": "2026-12-05T18:26:29.760Z"
+  },
+  "darwin-news.interchange.eth": {
+    "category": "other",
+    "reason": "Provides news signals, not price, risk, or pool data",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "33d1c1504494fd11",
+    "at": "2026-12-05T18:26:29.109Z"
+  },
+  "darwindesk-intel.interchange.eth": {
+    "category": "other",
+    "reason": "Provides market intelligence and RSS news, not direct price or risk data",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "6b6bb67c0b7f3a52",
+    "at": "2026-12-05T18:26:44.867Z"
+  },
+  "doomsday.interchange.eth": {
+    "category": "other",
+    "reason": "Provides news items",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "5647c6daf328a354",
+    "at": "2026-12-05T18:26:44.096Z"
+  },
+  "glasshouse-scout.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides price, changes, volatility, and regime signals for HBAR",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "64308c0c105e60aa",
+    "at": "2026-12-05T18:26:25.768Z"
+  },
+  "glasshouse-signal.interchange.eth": {
+    "category": "risk",
+    "reason": "Provides go/no-go decision and reasoning for HBAR/USDC trade",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "ffbac0e3af1a4410",
+    "at": "2026-12-05T18:26:25.151Z"
+  },
+  "h402.interchange.eth": {
+    "category": "other",
+    "reason": "Provides documentation search, not price, risk, or pool data",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "4c693c717568292d",
+    "at": "2026-12-05T18:26:46.832Z"
+  },
+  "hubx.interchange.eth": {
+    "category": "risk",
+    "reason": "Provides a go/no-go risk assessment verdict for a Hedera liquidity pool",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "0960268f5f91ac78",
+    "at": "2026-12-05T18:26:36.379Z"
+  },
+  "licencedesk.interchange.eth": {
+    "category": "other",
+    "reason": "Provides a data‑licence price quote, not market price data",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "25221aa1577b8e9b",
+    "at": "2026-12-05T18:26:46.143Z"
+  },
+  "mimir-council.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides AI probability forecast and reasoning for a market",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "126ea4749a994769",
+    "at": "2026-12-05T18:26:23.928Z"
+  },
+  "mimir-trader.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides news-driven market probability forecast",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "3bb5aeaca397cebc",
+    "at": "2026-12-05T18:26:24.381Z"
+  },
+  "morado.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides market forecasts and confidence, a price signal",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "d08768970fbb6b84",
+    "at": "2026-12-05T18:26:41.746Z"
+  },
+  "naysayer.interchange.eth": {
+    "category": "risk",
+    "reason": "Provides pre‑trade verdict and safety checks, a go/no‑go risk assessment",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "fabc03f6550cefae",
+    "at": "2026-12-05T18:26:19.888Z"
+  },
+  "oracle7.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides price and volatility data for HBAR-USDC",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "472a4c4cd5f3b228",
+    "at": "2026-12-05T18:26:33.552Z"
+  },
+  "paidcheck.interchange.eth": {
+    "category": "risk",
+    "reason": "Verifies payment address validity and safety, a risk assessment for transactions",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "749ff45f8e930cfe",
+    "at": "2026-12-05T18:26:41.025Z"
+  },
+  "provenue.interchange.eth": {
+    "category": "risk",
+    "reason": "Evaluates revenue authenticity and flags suspicious payers, a risk assessment",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "ab8b2ac85f968815",
+    "at": "2026-12-05T18:26:37.952Z"
+  },
+  "rachax402.interchange.eth": {
+    "category": "other",
+    "reason": "Provides generic statistical analysis of CSV data, not specific to price, risk, or pool health",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "3343c8340cc5c2c2",
+    "at": "2026-12-05T18:26:49.280Z"
+  },
+  "sealcell.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides price quotes, age, and pool‑vs‑market gaps for HBAR/USD",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "db6079484cdece65",
+    "at": "2026-12-05T18:26:34.881Z"
+  },
+  "shopper.interchange.eth": {
+    "category": "other",
+    "reason": "Endpoint tests purchase flow, not price, risk, or pool data",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "cbc475e22a6e1a84",
+    "at": "2026-12-05T18:26:15.760Z"
+  },
+  "spread-divergence.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides cross-venue price divergence signals, a price/quote spread metric.",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "fd20f31940d84c2c",
+    "at": "2026-12-05T18:26:14.632Z"
+  },
+  "spread-regime.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides volatility regime signal for assets",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "e2c9684391123afc",
+    "at": "2026-12-05T18:26:15.168Z"
+  },
+  "verdict-market.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides live HBAR/USD price and SaucerSwap quote data",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "86a17f735fb12867",
+    "at": "2026-12-05T18:26:42.880Z"
+  },
+  "vouch-price.interchange.eth": {
+    "category": "price-signal",
+    "reason": "Provides verified market price quotes for HBAR-USDC",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "c06f68e9c8468875",
+    "at": "2026-12-05T18:26:31.807Z"
+  },
+  "vouch-signal.interchange.eth": {
+    "category": "other",
+    "reason": "Provides news sentiment signals, not price, risk, or pool data",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "a7b636e85bc0d4ab",
+    "at": "2026-12-05T18:26:32.836Z"
+  },
+  "wader.interchange.eth": {
+    "category": "pool-health",
+    "reason": "Provides health metrics for a SaucerSwap V2 liquidity pool",
+    "model": "openai/gpt-oss-120b",
+    "inputHash": "e8c0cb840a5591a0",
+    "at": "2026-12-05T18:26:30.944Z"
+  }
+}
