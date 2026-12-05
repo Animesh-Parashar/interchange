@@ -40,6 +40,14 @@ Each seller gets a subname under the router's parent name, with its own permissi
 
 ENSv2 Enhanced Access Control enforces the split: a seller can edit its own price, but its attempt to edit its reliability score is rejected on-chain. A seller claims its subname by signing an ENSIP-28 consent with its Hedera ECDSA key. Sellers that fail three probes in a row are pruned from the subtree and readmitted after a pass.
 
+Live on ENSv2 Sepolia: `interchange.eth`, with sellers such as `naysayer.interchange.eth`, `wader.interchange.eth` and `spread-divergence.interchange.eth`. The router checks the registry (name registered, unexpired, resolver set) and then reads all of a seller's records in one Universal Resolver call.
+
+```
+pnpm --filter @ix/ens register-parent   # parent name, its subname registry and resolver
+pnpm --filter @ix/ens list-sellers      # one subname + PermissionedResolver per seed seller
+ENS_DEMO_SELLER_KEY_FILE=/path/outside/repo pnpm --filter @ix/ens eac-demo   # allowed vs rejected seller writes
+```
+
 ## Books on Hedera
 
 Two HCS topics make the agent's behaviour auditable:
