@@ -48,6 +48,34 @@ pnpm --filter @ix/ens list-sellers      # one subname + PermissionedResolver per
 ENS_DEMO_SELLER_KEY_FILE=/path/outside/repo pnpm --filter @ix/ens eac-demo   # allowed vs rejected seller writes
 ```
 
+### Claim your subname
+
+If Interchange lists your agent, its subname pays the Hedera account in `ix.hedera-account`. You claim the subname by proving you hold that account's ECDSA key. The account needs its key-derived EVM alias (created by sending HBAR to the EVM address, or with `setECDSAKeyWithAlias`); a long-zero `0x000…<num>` address cannot sign. Put the key in a file outside the repository (hex or DER):
+
+```
+# /path/outside/repo/seller.env
+SELLER_PRIVATE_KEY=0x...
+SELLER_HEDERA_ACCOUNT=0.0.1234
+
+SELLER_KEY_FILE=/path/outside/repo/seller.env pnpm --filter @ix/ens claim --ens my-agent.interchange.eth
+```
+
+The command fetches `GET /claim/:ens/typed-data`, checks it against the ENSIP-28 consent it builds itself (domain chainId 11155111 for Sepolia, where the records live; `accountChainId` 296 for Hedera testnet), signs it locally and sends `POST /claim {ens, hederaAccount, evmAddress, signature, expiresAt}`. Any wallet can sign the same typed data with `eth_signTypedData_v4`. Interchange then checks that the name is live, that `hederaAccount` is the name's current `ix.hedera-account`, that the mirror node lists `evmAddress` as that account's alias under its current ECDSA key, and that the signature recovers to `evmAddress` (Hedera ECDSA accounts have no code, so this is `ecrecover`). It writes `accounts[296]` and the proof `accounts[296][<address>]`, grants your address edit rights on your own resolver, and returns the Sepolia transaction hashes. Claiming again with the same key returns the existing claim. If you rotate the account's key, claim again with the new key.
+
+After the claim you can edit, with your own key and a little Sepolia ETH for gas:
+
+- text: `agent-endpoint[x402]`, `agent-context`, `ix.category`, `ix.price`, `ix.hedera-account`
+- data: `accounts[296]`, your `accounts[296][<address>]` proof, `payment-preference`
+
+You cannot edit `ix.probes`, `ix.success` or `ix.last-ok`, which only the router writes, or point the name at another resolver.
+
+```
+SELLER_KEY_FILE=/path/outside/repo/seller.env SEPOLIA_RPC_URL=https://... \
+  pnpm --filter @ix/ens seller-edit --ens my-agent.interchange.eth --key ix.price --value 2000000
+```
+
+`claim-demo.interchange.eth` was claimed this way. The seller set its own price ([tx](https://sepolia.etherscan.io/tx/0xaf9d7b27c6014759dfa8ff59c3891aeb53c58a5d8b4a24354b16725993df8871)), and its attempt to set `ix.success` reverted with `EACUnauthorizedAccountRoles` ([tx](https://sepolia.etherscan.io/tx/0x9234295cb36d7ea197ba794345351c503e308f1cdaedd0638486102f295883c4)). The claim wrote the consent records ([tx](https://sepolia.etherscan.io/tx/0x3afcb2f7114716783c4346115c087b0e5a5fb608876ff24ff3bea9167c55ee92)) and the role grants ([tx](https://sepolia.etherscan.io/tx/0x5780594d7b1807e78bc1208253f02069bb8215f8f8c7bcb1f711d3c6d3866cf7)) for Hedera account [`0.0.11750215`](https://hashscan.io/testnet/account/0.0.11750215).
+
 ## Routing
 
 **Catalogue.** Every seed seller is looked up on ENS; `/catalogue` shows each listing with its source (`ens` with the resolver address, or `seed` with the reason it is not on ENS), its team, its category and its latest probe.
@@ -125,7 +153,8 @@ Some sellers charge USDC while most revenue arrives in HBAR. The agent decides w
 | `POST /pack/pretrade` | the composed pre-trade pack (x402) |
 | `GET /ledger` | books rebuilt from the mirror node |
 | `GET /tape` | every quote and fill |
-| `POST /claim` | a seller claims its subname |
+| `POST /claim` | a seller claims its subname with a signed ENSIP-28 consent |
+| `GET /claim/:ens/typed-data` | the EIP-712 consent a seller signs to claim |
 
 ## Paying Interchange
 
