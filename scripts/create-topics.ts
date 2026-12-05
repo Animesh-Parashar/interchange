@@ -1,4 +1,4 @@
-// S0: create the two HCS topics for the router account. Run once:
+// Create the two HCS topics for the router account. Run once:
 //   node --env-file=.env --import tsx scripts/create-topics.ts
 import { TopicCreateTransaction } from "@hashgraph/sdk";
 import { hederaClient } from "@ix/ledger";
