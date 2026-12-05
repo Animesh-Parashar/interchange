@@ -71,6 +71,8 @@ export interface Books {
     losses: Money;
     refunds: Money;
     fees: Money;
+    /** Fees on trades, on HCS messages, and on setup and other non-trade transactions. */
+    feeBreakdown: { trades: Money; hcsMessages: Money; setupAndOther: Money };
     net: Money;
     outsideCounterparties: number;
     upstreamSellersPaid: number;
@@ -281,12 +283,20 @@ export function reconcile(input: ReconcileInput): Books {
   const hcsFees: Record<string, bigint> = {};
   let hcsCount = 0;
   const fees: Record<string, bigint> = {};
+  const tradeFees: Record<string, bigint> = {};
+  const otherFees: Record<string, bigint> = {};
   for (const tx of txs.values()) {
-    if (tx.payer === account) add(fees, "HBAR", tx.fee);
-    if (recordedTx.has(tx.txId)) continue;
+    const ourFee = tx.payer === account ? tx.fee : 0n;
+    add(fees, "HBAR", ourFee);
+    if (recordedTx.has(tx.txId)) {
+      add(tradeFees, "HBAR", ourFee);
+      continue;
+    }
     const c = classifyUnrecorded(account, tx);
     const link = hashscanTx(tx.consensusTimestamp, network);
+    if (c && c.kind !== "hcs-message") add(otherFees, "HBAR", ourFee);
     if (!c) {
+      add(tradeFees, "HBAR", ourFee);
       const moves = Object.entries(tx.ours).map(([a, v]) => `${v} ${a}`).join(", ");
       mismatches.push({ kind: "unrecorded", txId: tx.txId, detail: `on-chain ${tx.name} (${moves}) has no ledger line`, hashscan: link });
       continue;
@@ -353,6 +363,11 @@ export function reconcile(input: ReconcileInput): Books {
       losses: money(t.losses!, assets),
       refunds: money(t.refunds!, assets),
       fees: money(fees, ["HBAR"]),
+      feeBreakdown: {
+        trades: money(tradeFees, ["HBAR"]),
+        hcsMessages: money(hcsFees, ["HBAR"]),
+        setupAndOther: money(otherFees, ["HBAR"]),
+      },
       net: money(net, assets),
       outsideCounterparties: outside.size,
       upstreamSellersPaid: sellers.size,

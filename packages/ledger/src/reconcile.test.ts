@@ -97,6 +97,9 @@ test("reconcile matches lines by tx id and flags every mismatch", () => {
   assert.equal(books.summary.costs["0.0.429274"]!.amount, "0");
   assert.equal(books.summary.losses["0.0.429274"]!.amount, "10000");
   assert.equal(books.summary.fees.HBAR!.amount, String(45012265 + 80000));
+  assert.equal(books.summary.feeBreakdown.setupAndOther.HBAR!.amount, "45012265");
+  assert.equal(books.summary.feeBreakdown.hcsMessages.HBAR!.amount, "80000");
+  assert.equal(books.summary.feeBreakdown.trades.HBAR!.amount, "0");
   assert.equal(books.summary.net.HBAR!.amount, String(2100000 - 3000000 - 45012265 - 80000));
   assert.equal(books.summary.net["0.0.429274"]!.value, "-0.01");
   assert.equal(books.summary.outsideCounterparties, 1);
