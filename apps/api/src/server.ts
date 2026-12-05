@@ -6,6 +6,7 @@ import { SpendCaps, capsFromEnv, hederaSigner } from "@ix/payout";
 import { makeBuyUpstream } from "./upstream.ts";
 import { createEnsReader, createSellerResolver } from "@ix/ens";
 import { ledgerFromEnv, useLedger } from "./ledger.ts";
+import { routerFromEnv } from "./pack.ts";
 
 const tape: TapeEntry[] = [];
 const list = (v?: string) => (v ?? "").replace(/\s+#.*$/, "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -46,17 +47,30 @@ const paywall = payTo
   : undefined;
 if (!paywall) console.warn("HEDERA_ACCOUNT_ID not set: paid routes are disabled");
 
-const buyUpstream = paywall
-  ? makeBuyUpstream({ tape, signer: hederaSigner(), caps: new SpendCaps(capsFromEnv()), onPurchase: ledger?.onUpstream })
-  : undefined;
+const caps = capsFromEnv();
+const spend = new SpendCaps(caps);
+const signer = paywall ? hederaSigner() : undefined;
+const buyUpstream = signer ? makeBuyUpstream({ tape, signer, caps: spend, onPurchase: ledger?.onUpstream }) : undefined;
 
 // Sellers are read from ENS on every paid request (short cache), so editing a record redirects the next payment.
 const ens = process.env.SEPOLIA_RPC_URL ? createSellerResolver(createEnsReader()) : undefined;
 if (!ens) console.warn("SEPOLIA_RPC_URL not set: resolving sellers from the seed list");
 
+// Router: catalogue, probe loop, categories and the composed pre-trade pack.
+const router = routerFromEnv({
+  seed: loadSeed,
+  tape,
+  resolver: ens,
+  buyOptions: signer ? { signer, caps: spend } : undefined,
+  caps,
+  onDecision: (d) => console.log(`decision ${d.type} ${d.orderId}: ${d.reason}`),
+});
+
 const app = createApp({
   resolveSeller: ens?.resolveSeller,
-  sellers: loadSeed,
+  sellers: () => router.rt.catalogue.sellers(),
+  catalogue: router.catalogue,
+  pack: router.pack,
   tape: () => tape,
   paywall,
   buyUpstream,
@@ -65,4 +79,5 @@ const app = createApp({
 });
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`interchange api on :${port}`));
+router.start();
 paywall?.init().catch((e) => console.warn(`facilitator not reachable yet: ${e instanceof Error ? e.message : e}`));

@@ -1,4 +1,4 @@
-import { Hono, type Context } from "hono";
+import { Hono, type Context, type Handler } from "hono";
 import { cors } from "hono/cors";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
@@ -34,6 +34,10 @@ export interface AppDeps {
   buyUpstream?: (seller: Seller, c: Context) => Promise<unknown>;
   /** Resolves a seller from its ENS name at request time. When set, it is the only source for paid routes. */
   resolveSeller?: (ensName: string) => Promise<Seller | null>;
+  /** Catalogue view for GET /catalogue; defaults to the non-pruned `sellers()`. */
+  catalogue?: () => unknown;
+  /** Paid POST /pack/pretrade handler, built on the paywall. */
+  pack?: (paywall: Paywall) => Handler;
   /** Base URL used in discovery; defaults to the request origin. */
   publicBaseUrl?: string;
   /** Books rebuilt from the mirror node, served at GET /ledger. */
@@ -65,6 +69,7 @@ export function createApp(deps: AppDeps) {
   app.get("/health", (c) => c.json({ ok: true, ts: new Date().toISOString() }));
 
   app.get("/catalogue", (c) => {
+    if (deps.catalogue) return c.json(deps.catalogue() as object);
     const sellers = deps.sellers().filter((s) => s.status !== "pruned");
     return c.json({ count: sellers.length, sellers });
   });
@@ -96,6 +101,7 @@ export function createApp(deps: AppDeps) {
         handler: async (c) => c.json(await buyUpstream(await findSeller(c.req.param("ensName") ?? ""), c)),
       }),
     );
+    if (deps.pack) app.post("/pack/pretrade", deps.pack(paywall));
   } else {
     app.get("/buy/:ensName", (c) => c.json({ error: "payments not configured" }, 503));
   }
