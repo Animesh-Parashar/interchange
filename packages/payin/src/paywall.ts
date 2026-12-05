@@ -128,6 +128,16 @@ async function readDetail(res: Response): Promise<unknown> {
   }
 }
 
+/**
+ * Makes `res` the final response. Once the payment middleware has set `c.res`, Hono ignores a
+ * returned Response, and assigning over it would merge the old headers in; so clear, then set.
+ */
+function detach(c: Context, res: Response): Response {
+  c.res = undefined as unknown as Response;
+  c.res = res;
+  return res;
+}
+
 export class Paywall {
   readonly network: HederaNetwork;
   readonly payTo: string;
@@ -274,21 +284,20 @@ export class Paywall {
 
       // 4a. Settled: expose the tx id, record it, cache for replays.
       if (handlerStatus !== null && handlerStatus < 400 && settle?.success && settle.transaction && base) {
-        res = new Response(res.body, res);
-        res.headers.set(HEADER_TX, settle.transaction);
-        if (settle.payer) res.headers.set(HEADER_PAYER, settle.payer);
-        res.headers.set(HEADER_CHARGED, "true");
+        // Buffer into a fresh Response: the settled body is small and must not be a half-read stream.
+        const { cached, response } = await toCached(res, {
+          [HEADER_TX]: settle.transaction,
+          [HEADER_PAYER]: settle.payer ?? "",
+          [HEADER_CHARGED]: "true",
+        });
+        res = response;
         const s: Settlement = {
           ...base,
           txId: settle.transaction,
           hashscan: hashscanTx(settle.transaction, this.network === "hedera:mainnet" ? "mainnet" : "testnet"),
           payer: settle.payer ?? "unknown",
         };
-        if (idemKey) {
-          const { cached, response } = await toCached(res);
-          res = response;
-          await this.store.complete(idemKey, fingerprint, cached);
-        }
+        if (idemKey) await this.store.complete(idemKey, fingerprint, cached);
         for (const hook of [this.opts.onSettled, route.onSettled]) {
           try {
             await hook?.(s);
@@ -296,7 +305,7 @@ export class Paywall {
             console.error("payin: onSettled hook failed", e);
           }
         }
-        return res;
+        return detach(c, res);
       }
 
       // 4b. Not settled: the buyer may retry with the same identifier.
@@ -309,9 +318,9 @@ export class Paywall {
           console.error("payin: onSettleFailed hook failed", e);
         }
         const detail = await readDetail(res);
-        return notCharged(402, "settlement failed", { reason, response: detail });
+        return detach(c, notCharged(402, "settlement failed", { reason, response: detail }));
       }
-      return res;
+      return detach(c, res);
     };
   }
 }

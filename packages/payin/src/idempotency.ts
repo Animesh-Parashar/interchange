@@ -65,13 +65,20 @@ export class MemoryIdempotencyStore implements IdempotencyStore {
   }
 }
 
-export async function toCached(res: Response): Promise<{ cached: CachedResponse; response: Response }> {
+/** Buffers a response (adding `extra` headers) into a cache entry and a fresh, unread Response. */
+export async function toCached(
+  res: Response,
+  extra: Record<string, string> = {},
+): Promise<{ cached: CachedResponse; response: Response }> {
   const buf = Buffer.from(await res.arrayBuffer());
-  const headers: [string, string][] = [];
-  res.headers.forEach((v, k) => headers.push([k, v]));
+  const headers = new Headers(res.headers);
+  headers.delete("content-length");
+  for (const [k, v] of Object.entries(extra)) if (v) headers.set(k, v);
+  const list: [string, string][] = [];
+  headers.forEach((v, k) => list.push([k, v]));
   return {
-    cached: { status: res.status, headers, body: buf.toString("base64") },
-    response: new Response(res.status === 204 ? null : buf, { status: res.status, headers: res.headers }),
+    cached: { status: res.status, headers: list, body: buf.toString("base64") },
+    response: new Response(res.status === 204 ? null : buf, { status: res.status, headers }),
   };
 }
 

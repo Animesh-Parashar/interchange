@@ -60,6 +60,10 @@ importers:
       zod:
         specifier: ^3.24.0
         version: 3.25.76
+    devDependencies:
+      '@x402/core':
+        specifier: 2.33.0
+        version: 2.33.0
 
   packages/ens:
     dependencies:

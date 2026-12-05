@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createApp } from "./app.ts";
+import { createApp, loadSeed } from "./app.ts";
 
 test("/catalogue hides pruned sellers", async () => {
   const base = {
@@ -64,6 +64,48 @@ test("/buy and discovery with a paywall", async () => {
   assert.equal(marginQuote({ ...seller, price: "1" }, 500).amount, "2"); // rounds up
 
   assert.equal((await app.request("/catalogue")).status, 200);
+});
+
+test("paid /buy over a real node server returns the body and settlement headers", async () => {
+  const { serve } = await import("@hono/node-server");
+  const { createPaywall, HEADER_TX } = await import("@ix/payin");
+  const { encodePaymentSignatureHeader, decodePaymentRequiredHeader } = await import("@x402/core/http");
+  const paywall = createPaywall({
+    payTo: "0.0.5000",
+    facilitators: [
+      {
+        getSupported: async () => ({
+          kinds: [{ x402Version: 2, scheme: "exact", network: "hedera:testnet", extra: { feePayer: "0.0.7162784" } }],
+          extensions: [],
+          signers: {},
+        }),
+        verify: async () => ({ isValid: true, payer: "0.0.6000" }),
+        settle: async () => ({ success: true, transaction: "0.0.7162784@1700000000.000000001", network: "hedera:testnet", payer: "0.0.6000" }),
+      },
+    ],
+  });
+  const sellers = loadSeed("ix-test.eth");
+  const seller = sellers.find((s) => s.asset === "HBAR")!;
+  const app = createApp({ sellers: () => sellers, tape: () => [], paywall });
+  const server = serve({ fetch: app.fetch, port: 0 });
+  await new Promise((r) => server.once("listening", r));
+  const { port } = server.address() as { port: number };
+  try {
+    const url = `http://127.0.0.1:${port}/buy/${seller.ens}`;
+    const required = decodePaymentRequiredHeader((await fetch(url)).headers.get("PAYMENT-REQUIRED")!);
+    const sig = encodePaymentSignatureHeader({
+      x402Version: 2,
+      resource: required.resource,
+      accepted: required.accepts[0]!,
+      payload: { transaction: "dGVzdA==" },
+    });
+    const res = await fetch(url, { headers: { "PAYMENT-SIGNATURE": sig } });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ensName: seller.ens, note: "upstream purchase not wired yet" });
+    assert.equal(res.headers.get(HEADER_TX), "0.0.7162784@1700000000.000000001");
+  } finally {
+    server.close();
+  }
 });
 
 test("/buy without a paywall is unavailable", async () => {
