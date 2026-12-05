@@ -2,6 +2,8 @@ import { serve } from "@hono/node-server";
 import { createApp, loadSeed } from "./app.ts";
 import { createPaywall, type HederaNetwork } from "@ix/payin";
 import type { PayerLabel, TapeEntry } from "@ix/shared";
+import { SpendCaps, capsFromEnv, hederaSigner } from "@ix/payout";
+import { makeBuyUpstream } from "./upstream.ts";
 
 const tape: TapeEntry[] = [];
 const list = (v?: string) => (v ?? "").replace(/\s+#.*$/, "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -35,10 +37,15 @@ const paywall = payTo
   : undefined;
 if (!paywall) console.warn("HEDERA_ACCOUNT_ID not set: paid routes are disabled");
 
+const buyUpstream = paywall
+  ? makeBuyUpstream({ tape, signer: hederaSigner(), caps: new SpendCaps(capsFromEnv()) })
+  : undefined;
+
 const app = createApp({
   sellers: loadSeed,
   tape: () => tape,
   paywall,
+  buyUpstream,
   publicBaseUrl: process.env.PUBLIC_BASE_URL,
 });
 const port = Number(process.env.PORT ?? 8787);
