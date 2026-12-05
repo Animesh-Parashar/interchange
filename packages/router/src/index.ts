@@ -1,6 +1,8 @@
 // Router: catalogue, probes, categorisation, selection, pricing and the composed pre-trade pack.
 export { Catalogue, type CatalogueEntry, type CatalogueOptions, type ListingSource } from "./catalogue.ts";
 export { ProbeBook, successRate, type ProbeRecord, type PaidProbe } from "./book.ts";
+export { createProber, unpaidCheck, deliverySchema, recordValues, type CheckResult, type ProberOptions, type ProbeRunSummary } from "./probe.ts";
+export { requestFor, swapIntent, type RequestContext } from "./inputs.ts";
 export {
   WEIGHTS,
   FRESHNESS_HALF_LIFE_H,
