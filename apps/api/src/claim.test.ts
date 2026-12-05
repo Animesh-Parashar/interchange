@@ -110,8 +110,12 @@ test("POST /claim writes records and grants roles, then is idempotent", async ()
   assert.deepEqual(j2.txs, {});
   assert.deepEqual(state.writes, ["claim", "grant"]);
 
-  // Renewal with a later expiry rewrites the proof only.
-  const renewed = await post(app, await body(seller, { expiresAt: NOW + 60 * 86_400 }));
+  // Re-signing a day later is still the same claim.
+  const resigned = await post(app, await body(seller, { expiresAt: NOW + 31 * 86_400 }));
+  assert.equal(((await resigned.json()) as { status: string }).status, "already-claimed");
+
+  // Renewal that extends the expiry by months rewrites the proof only.
+  const renewed = await post(app, await body(seller, { expiresAt: NOW + 120 * 86_400 }));
   assert.equal(((await renewed.json()) as { status: string }).status, "claimed");
   assert.deepEqual(state.writes, ["claim", "grant", "claim"]);
 });

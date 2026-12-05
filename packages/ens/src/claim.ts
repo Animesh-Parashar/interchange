@@ -263,7 +263,13 @@ export async function validateClaim(req: ClaimRequest, checks: ClaimChecks): Pro
   return { ok: true, listing, signer };
 }
 
-/** True when the stored proof for this account is the same consent, or a valid one lasting at least as long. */
+/** A re-claim rewrites the proof only if it extends the stored expiry by more than this. */
+export const RENEW_AFTER_SECONDS = 30 * 24 * 3600;
+
+/**
+ * True when the name already lists this account with a valid stored proof that the new consent
+ * would not meaningfully extend, so a re-claim by the same key returns the existing state.
+ */
 export async function existingClaimCovers(
   req: ClaimRequest,
   listing: ClaimListing,
@@ -272,7 +278,7 @@ export async function existingClaimCovers(
 ): Promise<boolean> {
   if (!existing || existing.expiresAt <= BigInt(Math.floor(nowSec))) return false;
   if (!listing.ownedAccounts.some((a) => isAddressEqual(a, req.evmAddress))) return false;
-  if (existing.expiresAt < req.expiresAt) return false;
+  if (existing.expiresAt + BigInt(RENEW_AFTER_SECONDS) < req.expiresAt) return false;
   return verifyConsent({ ensName: req.ens, account: req.evmAddress, expiresAt: existing.expiresAt }, existing.signature);
 }
 

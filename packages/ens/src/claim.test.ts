@@ -16,6 +16,7 @@ import {
   parseEcdsaPrivateKey,
   parseMirrorAccount,
   recoverConsentSigner,
+  RENEW_AFTER_SECONDS,
   validateClaim,
   verifyConsent,
   type ClaimChecks,
@@ -173,7 +174,10 @@ test("existingClaimCovers: same account with a valid proof that lasts as long", 
   assert.ok(await existingClaimCovers(req, listing, existing, NOW));
   assert.equal(await existingClaimCovers(req, { ...listing, ownedAccounts: [] }, existing, NOW), false);
   assert.equal(await existingClaimCovers(req, listing, null, NOW), false);
-  assert.equal(await existingClaimCovers({ ...req, expiresAt: req.expiresAt + 1n }, listing, existing, NOW), false);
+  // A re-sign moments later (slightly later expiry) is the same claim; a real extension is a renewal.
+  assert.ok(await existingClaimCovers({ ...req, expiresAt: req.expiresAt + 60n }, listing, existing, NOW));
+  const renewal = { ...req, expiresAt: req.expiresAt + BigInt(RENEW_AFTER_SECONDS) + 1n };
+  assert.equal(await existingClaimCovers(renewal, listing, existing, NOW), false);
   assert.equal(await existingClaimCovers(req, listing, existing, Number(req.expiresAt)), false);
 });
 
