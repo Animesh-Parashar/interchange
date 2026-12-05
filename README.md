@@ -48,6 +48,38 @@ pnpm --filter @ix/ens list-sellers      # one subname + PermissionedResolver per
 ENS_DEMO_SELLER_KEY_FILE=/path/outside/repo pnpm --filter @ix/ens eac-demo   # allowed vs rejected seller writes
 ```
 
+## Routing
+
+**Catalogue.** Every seed seller is looked up on ENS; `/catalogue` shows each listing with its source (`ens` with the resolver address, or `seed` with the reason it is not on ENS), its team, its category and its latest probe.
+
+**Probes.** Every `PROBE_INTERVAL_MIN` (default 60) the router sends each seller one unpaid request and expects HTTP 402 with the listed price and `payTo`. With `PAID_PROBES=on`, HBAR sellers priced at most 0.05 HBAR also get one paid probe a day, which records latency, delivery and the shape of the answer. Reliability goes to `ix.probes`, `ix.success` and `ix.last-ok` in batches (at most one write per seller per `ENS_RELIABILITY_WRITE_MIN`, default 6 h). Three failed checks in a row prune a seller and a passing check readmits it; both are logged as decisions, and with `PRUNE_ONCHAIN=on` the subname is also unregistered and listed again.
+
+**Categories.** An LLM (Groq, `GROQ_MODEL`) reads each seller's own 402 description and its `agent-context` record and files it under `price-signal`, `risk`, `pool-health` or `other` with a one-line reason. Verdicts are cached in [`apps/api/data/categories.json`](apps/api/data/categories.json) and recomputed only when a seller's text changes (`pnpm categorise`).
+
+**Selection.** Within a category each buyable seller is scored:
+
+```
+score       = 0.5 * reliability + 0.3 * price + 0.2 * freshness
+reliability = (passes + 1) / (probes + 2)
+price       = cheapest cost in the category / this seller's cost     (USDC converted at the network HBAR/USD rate)
+freshness   = 0.5 ^ (hours since the last passing check / 6)
+```
+
+Sellers are excluded, with the reason recorded, when pruned, priced in an asset the router does not hold or cap, short of balance in that asset, above the per-call cap, or unable to serve the request. The pack takes one seller per category from three different teams (the assignment with the highest total score); a ROUTE decision lists the candidates, the choice and the skipped sellers.
+
+**Pricing.**
+
+```
+lowBalance = clamp((healthy - balance) / (healthy - low), 0, 1)
+activity   = clamp(orders in the last hour / BUSY_ORDERS_PER_HOUR, 0, 1)
+marginBps  = MARGIN_BPS_MIN + (MARGIN_BPS_MAX - MARGIN_BPS_MIN) * (0.7 * lowBalance + 0.3 * activity)
+quote      = cost + ceil(cost * marginBps / 10000)
+```
+
+A rich, idle router charges `MARGIN_BPS_MIN`. An order is refused (REFUSE decision) when its margin does not cover the per-order fee reserve, when the router cannot fund the parts, or when a substitute part would push the cost above what the buyer was quoted.
+
+**Pre-trade pack.** `POST /pack/pretrade` with `{"pair":"HBAR-USDC","pool":"0x..."}` (both optional) quotes the three parts plus margin in HBAR. After the buyer's payment is verified, the three parts are bought in parallel. A failed part is replaced once by the next seller in its category from another team; if that fails too the answer is an error and the buyer's payment is never settled. The buyer leg and the upstream legs share one `orderId` on the tape and in every decision.
+
 ## Books on Hedera
 
 Two HCS topics make the agent's behaviour auditable:
