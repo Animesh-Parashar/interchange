@@ -7,6 +7,7 @@ import { makeBuyUpstream } from "./upstream.ts";
 import { createEnsReader, createSellerResolver } from "@ix/ens";
 import { ledgerFromEnv, onDecision, useLedger } from "./ledger.ts";
 import { routerFromEnv } from "./pack.ts";
+import { claimDepsFromEnv, claimRoutes } from "./claim.ts";
 
 const tape: TapeEntry[] = [];
 const list = (v?: string) => (v ?? "").replace(/\s+#.*$/, "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -80,6 +81,7 @@ const app = createApp({
   buyUpstream,
   publicBaseUrl: process.env.PUBLIC_BASE_URL,
   ledger: ledger?.books,
+  claim: claimRoutes(claimDepsFromEnv({ onClaimed: (name) => ens?.invalidate(name) })),
 });
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`interchange api on :${port}`));

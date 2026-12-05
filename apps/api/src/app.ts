@@ -42,6 +42,8 @@ export interface AppDeps {
   publicBaseUrl?: string;
   /** Books rebuilt from the mirror node, served at GET /ledger. */
   ledger?: () => Promise<unknown>;
+  /** Seller claim routes (POST /claim, GET /claim/:ens/typed-data), mounted at /claim. */
+  claim?: Hono;
 }
 
 /** Seller price plus a margin (basis points), rounded up, in the seller's own asset. */
@@ -63,7 +65,7 @@ export function createApp(deps: AppDeps) {
     c.json({
       name: "Interchange",
       about: "x402 broker agent on Hedera; sellers are ENSv2 subnames",
-      routes: ["/catalogue", "/buy/:ensName", "/pack/pretrade", "/ledger", "/tape", "/claim", "/.well-known/x402"],
+      routes: ["/catalogue", "/buy/:ensName", "/pack/pretrade", "/ledger", "/tape", "/claim", "/claim/:ens/typed-data", "/.well-known/x402"],
     }),
   );
   app.get("/health", (c) => c.json({ ok: true, ts: new Date().toISOString() }));
@@ -122,7 +124,8 @@ export function createApp(deps: AppDeps) {
       return c.json({ error: "mirror node unavailable, try again shortly" }, 502);
     }
   });
-  app.post("/claim", todo);
+  if (deps.claim) app.route("/claim", deps.claim);
+  else app.post("/claim", todo);
 
   return app;
 }
