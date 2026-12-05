@@ -81,6 +81,25 @@ importers:
       '@ix/shared':
         specifier: workspace:*
         version: link:../shared
+      '@x402/core':
+        specifier: 2.33.0
+        version: 2.33.0
+      '@x402/extensions':
+        specifier: 2.33.0
+        version: 2.33.0(ethers@6.16.0)(typescript@7.0.2)
+      '@x402/hedera':
+        specifier: 2.33.0
+        version: 2.33.0(protobufjs@8.6.6)
+      '@x402/hono':
+        specifier: 2.33.0
+        version: 2.33.0(ethers@6.16.0)(hono@4.13.23)(typescript@7.0.2)
+      hono:
+        specifier: ^4.13.23
+        version: 4.13.23
+    devDependencies:
+      '@x402/fetch':
+        specifier: 2.33.0
+        version: 2.33.0
 
   packages/payout:
     dependencies:
@@ -813,6 +832,15 @@ packages:
 
   '@x402/hedera@2.33.0':
     resolution: {integrity: sha512-oCW2V8qqkiizv2F9bEedsQy7E+WZOjfP9Toa/puCvxliGWgIuwcaMKGqFLSgPFaQFS6Cel37Ph9fB+3z7S9H0w==}
+
+  '@x402/hono@2.33.0':
+    resolution: {integrity: sha512-HKNOxBAgwPyrKd9DI+Rs3JOREs9gp50ECNFmYrpLyNhP8qAvdu6M8QYPJrVu/b8Uwjvl4WVXaBkbzs9XypPAOA==}
+    peerDependencies:
+      '@x402/paywall': ^2.33.0
+      hono: '>=4.13.7 <5.0.0'
+    peerDependenciesMeta:
+      '@x402/paywall':
+        optional: true
 
   abitype@1.2.3:
     resolution: {integrity: sha512-Ofer5QUnuUdTFsBRwARMoWKOH1ND5ehwYhJ3OJ/BQO+StkwQjHw0XyVh4vDttzHB7QOFhPHa/o413PJ82gU/Tg==}
@@ -2411,7 +2439,7 @@ snapshots:
       '@signinwithethereum/siwe-parser': 4.2.1
     optionalDependencies:
       ethers: 6.16.0
-      viem: 2.58.10(typescript@7.0.2)(zod@3.25.76)
+      viem: 2.58.10(typescript@7.0.2)(zod@4.6.7)
 
   '@sinclair/typebox@0.27.12': {}
 
@@ -2512,7 +2540,7 @@ snapshots:
       ajv: 8.20.0
       jose: 5.10.0
       tweetnacl: 1.0.3
-      viem: 2.58.10(typescript@7.0.2)(zod@3.25.76)
+      viem: 2.58.10(typescript@7.0.2)(zod@4.6.7)
       zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
@@ -2534,6 +2562,18 @@ snapshots:
       - bufferutil
       - expo-crypto
       - protobufjs
+      - utf-8-validate
+
+  '@x402/hono@2.33.0(ethers@6.16.0)(hono@4.13.23)(typescript@7.0.2)':
+    dependencies:
+      '@x402/core': 2.33.0
+      '@x402/extensions': 2.33.0(ethers@6.16.0)(typescript@7.0.2)
+      hono: 4.13.23
+    transitivePeerDependencies:
+      - bufferutil
+      - ethers
+      - mppx
+      - typescript
       - utf-8-validate
 
   abitype@1.2.3(typescript@7.0.2)(zod@4.6.7):
@@ -3537,7 +3577,7 @@ snapshots:
 
   utils-merge@1.0.1: {}
 
-  viem@2.58.10(typescript@7.0.2)(zod@3.25.76):
+  viem@2.58.10(typescript@7.0.2)(zod@4.6.7):
     dependencies:
       '@noble/curves': 1.9.1
       '@noble/hashes': 1.8.0
