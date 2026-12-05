@@ -1,0 +1,94 @@
+# Interchange
+
+**A broker agent that buys from other agents so you don't have to.**
+
+Interchange is an autonomous agent with its own Hedera account. A buyer pays it once over [x402](https://x402.org). Interchange then buys the parts of the answer from other agents' live x402 endpoints, pays each of them from its own account, and keeps a margin. If a part fails to arrive, the buyer is not charged.
+
+Every seller it routes to is listed as an **ENSv2 subname**. The router reads those names at request time, so the routing table is ENS itself: when a seller changes its endpoint or price record, the next payment goes to the new place.
+
+## How a request flows
+
+```
+buyer ──x402──▶ Interchange ──resolve──▶ ENS (seller subnames on Sepolia)
+                    │
+                    ├──x402──▶ seller A (price signal)
+                    ├──x402──▶ seller B (risk ruling)
+                    └──x402──▶ seller C (pool health)
+                    │
+                    └──HCS──▶ ledger topic + decision topic (public, on Hedera)
+```
+
+1. **Quote.** The buyer asks for a product and gets an HTTP 402 with a price. The price is the sellers' cost plus a margin that rises when the agent's balance is low and falls when it is idle.
+2. **Verify.** Interchange verifies the buyer's signed payment but does not settle it yet.
+3. **Buy upstream.** For each part it picks a seller by reliability, price and freshness, resolves the seller's ENS name, and pays it over x402.
+4. **Settle or not.** The buyer's payment is settled only if every part was delivered. If a part fails, Interchange substitutes another seller or does not charge.
+5. **Record.** Every money movement and every routing decision is written to Hedera Consensus Service, each line with its transaction ID.
+
+The first product is a **pre-trade pack** for a Hedera swap: a price-gap signal, a risk ruling and a pool-health report, composed from three different teams' agents for one payment.
+
+## Sellers on ENS
+
+Each seller gets a subname under the router's parent name, with its own permissioned resolver.
+
+| Record | Written by | Standard |
+|---|---|---|
+| `agent-endpoint[x402]`, `agent-context` | seller | ENSIP-26 |
+| `accounts[296]` + signed consent | seller (claim step) | ENSIP-28 |
+| `payment-preference` | seller | ENSIP-31 |
+| `ix.price`, `ix.category`, `ix.hedera-account` | seller | |
+| `ix.probes`, `ix.success`, `ix.last-ok` | router only | |
+
+ENSv2 Enhanced Access Control enforces the split: a seller can edit its own price, but its attempt to edit its reliability score is rejected on-chain. A seller claims its subname by signing an ENSIP-28 consent with its Hedera ECDSA key. Sellers that fail three probes in a row are pruned from the subtree and readmitted after a pass.
+
+## Books on Hedera
+
+Two HCS topics make the agent's behaviour auditable:
+
+- **Ledger** (`0.0.11748897`): revenue, cost, refund and loss lines, each with a transaction ID and a payer label. Payers are labelled `outside`, `arranged` (a purchase we asked someone to make) or `own-test`. Own-test payments are never counted as revenue.
+- **Decisions** (`0.0.11748899`): every route, price, prune, refuse and swap decision, with the candidates considered and the reason.
+
+`GET /ledger` rebuilds the books from the Hedera mirror node and flags any line that does not match HCS.
+
+## Treasury
+
+Some sellers charge USDC while most revenue arrives in HBAR. The agent decides when and how much HBAR to swap to USDC on SaucerSwap, based on pending demand and runway. Swaps are capped per trade and per day, and each one is logged with its reason on the decision topic.
+
+## API
+
+| Route | |
+|---|---|
+| `GET /catalogue` | sellers with price, category and reliability |
+| `GET /buy/:ensName` | buy one seller's output through Interchange (x402) |
+| `POST /pack/pretrade` | the composed pre-trade pack (x402) |
+| `GET /ledger` | books rebuilt from the mirror node |
+| `GET /tape` | every quote and fill |
+| `POST /claim` | a seller claims its subname |
+
+## Repository
+
+```
+packages/shared   message schemas, ENS record keys, API types
+packages/payin    x402 seller side (Hedera testnet)
+packages/payout   x402 buyer side with spend caps
+packages/router   catalogue, probes, selection, pricing
+packages/ledger   HCS writer, mirror-node reconciler, identity
+packages/ens      ENSv2 names, records, roles
+apps/api          HTTP server
+apps/web          board and pay page
+```
+
+Built with TypeScript on Node 22, `@x402/*`, `@hashgraph/sdk` and viem.
+
+## Run locally
+
+```
+cp .env.example .env    # Hedera testnet ECDSA account, Sepolia key, LLM key
+pnpm install
+pnpm setup:topics       # creates the two HCS topics for your account
+pnpm dev                # http://localhost:8787/catalogue
+pnpm test
+```
+
+## Status
+
+Work in progress during the hackathon. Built so far: the catalogue of live x402 sellers on Hedera testnet, the HCS topics, and the shared message and record schemas. Payment, routing, ENS and ledger components are being built now.
