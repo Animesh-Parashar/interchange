@@ -1,0 +1,21 @@
+{
+  "name": "@ix/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --import tsx --watch src/server.ts",
+    "start": "node --env-file-if-exists=../../.env --import tsx src/server.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@ix/ens": "workspace:*",
+    "@ix/ledger": "workspace:*",
+    "@ix/payin": "workspace:*",
+    "@ix/payout": "workspace:*",
+    "@ix/router": "workspace:*",
+    "@ix/shared": "workspace:*",
+    "hono": "^4.13.23",
+    "zod": "^3.24.0"
+  }
+}
