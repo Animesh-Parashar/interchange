@@ -3,5 +3,11 @@
   "network": "testnet",
   "did": "did:hedera:testnet:YJn1Zmb6YuYjK6AbAXQxzeafESNntu9abWFWQu7EWRF_0.0.11749873",
   "uaid": "uaid:did:YJn1Zmb6YuYjK6AbAXQxzeafESNntu9abWFWQu7EWRF_0.0.11749873;uid=0.0.11735107;proto=x402;nativeId=hedera:testnet:0.0.11735107",
-  "createdAt": "2026-12-05T18:27:32.865Z"
+  "createdAt": "2026-12-05T18:27:32.865Z",
+  "directory": {
+    "uaid": "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo;uid=interchange;registry=hashgraph-online;proto=x402;nativeId=interchange-api-4vid.onrender.com",
+    "registry": "hashgraph-online",
+    "endpoint": "https://interchange-api-4vid.onrender.com",
+    "registeredAt": "2026-12-05T18:28:25.556Z"
+  }
 }
