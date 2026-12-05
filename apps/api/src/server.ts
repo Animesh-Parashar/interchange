@@ -5,13 +5,17 @@ import type { PayerLabel, TapeEntry } from "@ix/shared";
 import { SpendCaps, capsFromEnv, hederaSigner } from "@ix/payout";
 import { makeBuyUpstream } from "./upstream.ts";
 import { createEnsReader, createSellerResolver } from "@ix/ens";
+import { ledgerFromEnv, useLedger } from "./ledger.ts";
 
 const tape: TapeEntry[] = [];
 const list = (v?: string) => (v ?? "").replace(/\s+#.*$/, "").split(",").map((s) => s.trim()).filter(Boolean);
+// Books on HCS; payer labels resolve EVM addresses in OWN_TEST_ACCOUNTS / ARRANGED_ACCOUNTS to account ids.
+const ledger = ledgerFromEnv();
+useLedger(ledger);
 const ownTest = new Set(list(process.env.OWN_TEST_ACCOUNTS));
 const arranged = new Set(list(process.env.ARRANGED_ACCOUNTS));
 const labelFor = (payer: string): PayerLabel =>
-  ownTest.has(payer) ? "own-test" : arranged.has(payer) ? "arranged" : "outside";
+  ledger ? ledger.labeller.labelFor(payer) : ownTest.has(payer) ? "own-test" : arranged.has(payer) ? "arranged" : "outside";
 
 const payTo = process.env.HEDERA_ACCOUNT_ID;
 const paywall = payTo
@@ -23,7 +27,7 @@ const paywall = payTo
         console.log(`settled ${s.amount} ${s.asset} from ${s.payer} for ${s.path}: ${s.hashscan}`);
         tape.push({
           ts: new Date().toISOString(),
-          orderId: s.paymentId ?? s.txId,
+          orderId: s.orderId,
           kind: "FILL",
           side: "sell",
           ens: decodeURIComponent(s.path.split("/").pop() ?? ""),
@@ -32,14 +36,18 @@ const paywall = payTo
           txId: s.txId,
           label: labelFor(s.payer),
         });
+        ledger?.onSettled(s);
       },
-      onSettleFailed: (f) => console.warn(`settlement failed for ${f.path}: ${f.reason}`),
+      onSettleFailed: (f) => {
+        console.warn(`settlement failed for ${f.path}: ${f.reason}`);
+        ledger?.onSettleFailed(f);
+      },
     })
   : undefined;
 if (!paywall) console.warn("HEDERA_ACCOUNT_ID not set: paid routes are disabled");
 
 const buyUpstream = paywall
-  ? makeBuyUpstream({ tape, signer: hederaSigner(), caps: new SpendCaps(capsFromEnv()) })
+  ? makeBuyUpstream({ tape, signer: hederaSigner(), caps: new SpendCaps(capsFromEnv()), onPurchase: ledger?.onUpstream })
   : undefined;
 
 // Sellers are read from ENS on every paid request (short cache), so editing a record redirects the next payment.
@@ -53,6 +61,7 @@ const app = createApp({
   paywall,
   buyUpstream,
   publicBaseUrl: process.env.PUBLIC_BASE_URL,
+  ledger: ledger?.books,
 });
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`interchange api on :${port}`));

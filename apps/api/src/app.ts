@@ -36,6 +36,8 @@ export interface AppDeps {
   resolveSeller?: (ensName: string) => Promise<Seller | null>;
   /** Base URL used in discovery; defaults to the request origin. */
   publicBaseUrl?: string;
+  /** Books rebuilt from the mirror node, served at GET /ledger. */
+  ledger?: () => Promise<unknown>;
 }
 
 /** Seller price plus a margin (basis points), rounded up, in the seller's own asset. */
@@ -105,7 +107,15 @@ export function createApp(deps: AppDeps) {
 
   const todo = (c: Context) => c.json({ error: "not implemented" }, 501);
   app.post("/pack/pretrade", todo);
-  app.get("/ledger", todo);
+  app.get("/ledger", async (c) => {
+    if (!deps.ledger) return c.json({ error: "ledger not configured" }, 503);
+    try {
+      return c.json(await deps.ledger());
+    } catch (e) {
+      console.error("ledger: rebuild failed", e);
+      return c.json({ error: "mirror node unavailable, try again shortly" }, 502);
+    }
+  });
   app.post("/claim", todo);
 
   return app;
