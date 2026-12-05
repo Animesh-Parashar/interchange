@@ -116,4 +116,8 @@ pnpm test
 
 ## Status
 
-Work in progress during the hackathon. Built so far: the catalogue of live x402 sellers on Hedera testnet, the HCS topics, and the shared message and record schemas. Payment, routing, ENS and ledger components are being built now.
+Work in progress during the hackathon.
+
+- Working on testnet: paid `GET /buy/:ensName`. The buyer pays Interchange over x402, Interchange resolves the seller from its ENS subname, pays the seller from its own Hedera account, and settles the buyer only after the seller delivered.
+- Live on Sepolia: `interchange.eth` with seller subnames, per-seller resolvers and seller-scoped record permissions.
+- In progress: seller selection and probes, the composed pre-trade pack, the HCS ledger and `/ledger`, the board, and the treasury.
