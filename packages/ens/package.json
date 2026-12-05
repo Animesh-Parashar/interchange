@@ -4,5 +4,8 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
-  "dependencies": { "@ix/shared": "workspace:*" }
+  "dependencies": {
+    "@ix/shared": "workspace:*",
+    "viem": "^2.58.10"
+  }
 }
