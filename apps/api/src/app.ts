@@ -32,6 +32,8 @@ export interface AppDeps {
   quote?: (seller: Seller) => PriceQuote | PriceQuote[];
   /** Buys the seller's output upstream. Throw to leave the buyer uncharged. */
   buyUpstream?: (seller: Seller, c: Context) => Promise<unknown>;
+  /** Resolves a seller from its ENS name at request time. When set, it is the only source for paid routes. */
+  resolveSeller?: (ensName: string) => Promise<Seller | null>;
   /** Base URL used in discovery; defaults to the request origin. */
   publicBaseUrl?: string;
 }
@@ -67,9 +69,14 @@ export function createApp(deps: AppDeps) {
 
   app.get("/tape", (c) => c.json({ entries: deps.tape() }));
 
-  const findSeller = (ens: string) => {
-    const seller = deps.sellers().find((s) => s.ens === ens.toLowerCase());
-    if (!seller || seller.status === "pruned") throw new QuoteError(`unknown seller ${ens}`, 404);
+  const findSeller = async (ens: string): Promise<Seller> => {
+    const name = ens.toLowerCase();
+    const seller = deps.resolveSeller
+      ? await deps.resolveSeller(name)
+      : deps.sellers().find((s) => s.ens === name);
+    if (!seller || seller.status === "pruned") {
+      throw new QuoteError(deps.resolveSeller ? `${ens} is not a registered seller on ENS` : `unknown seller ${ens}`, 404);
+    }
     return seller;
   };
 
@@ -83,8 +90,8 @@ export function createApp(deps: AppDeps) {
       paywall.paid({
         route: "GET /buy/:ensName",
         description: "Buy one seller's output through Interchange",
-        price: (c) => quote(findSeller(c.req.param("ensName") ?? "")),
-        handler: async (c) => c.json(await buyUpstream(findSeller(c.req.param("ensName") ?? ""), c)),
+        price: async (c) => quote(await findSeller(c.req.param("ensName") ?? "")),
+        handler: async (c) => c.json(await buyUpstream(await findSeller(c.req.param("ensName") ?? ""), c)),
       }),
     );
   } else {

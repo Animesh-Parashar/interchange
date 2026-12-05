@@ -113,3 +113,43 @@ test("/buy without a paywall is unavailable", async () => {
   assert.equal((await app.request("/buy/x.ix.eth")).status, 503);
   assert.deepEqual(await (await app.request("/.well-known/x402")).json(), { version: 1, resources: [] });
 });
+
+test("/buy prices from the ENS record, not the seed, when a resolver is set", async () => {
+  const { createPaywall } = await import("@ix/payin");
+  const { loadSeed } = await import("./app.ts");
+  const paywall = createPaywall({
+    payTo: "0.0.5000",
+    facilitators: [
+      {
+        getSupported: async () => ({
+          kinds: [{ x402Version: 2, scheme: "exact", network: "hedera:testnet", extra: { feePayer: "0.0.7162784" } }],
+          extensions: [],
+          signers: {},
+        }),
+        verify: async () => ({ isValid: false, invalidReason: "unused" }),
+        settle: async () => ({ success: false, transaction: "", network: "hedera:testnet" }),
+      },
+    ],
+  });
+  const seed = loadSeed("ix-test.eth");
+  const onEns = { ...seed.find((s) => s.asset === "HBAR")!, price: "2000000" }; // edited on ENS
+  const lookups: string[] = [];
+  const app = createApp({
+    sellers: () => seed,
+    tape: () => [],
+    paywall,
+    resolveSeller: async (name) => (lookups.push(name), name === onEns.ens ? onEns : null),
+  });
+
+  const res = await app.request(`/buy/${onEns.ens}`);
+  assert.equal(res.status, 402);
+  const req = JSON.parse(Buffer.from(res.headers.get("PAYMENT-REQUIRED")!, "base64").toString()) as {
+    accepts: { amount: string }[];
+  };
+  assert.equal(req.accepts[0]!.amount, "2100000"); // ENS price + 5% margin
+  assert.ok(lookups.includes(onEns.ens));
+
+  // In the seed but not on ENS: refused before any payment is asked for.
+  const other = seed.find((s) => s.ens !== onEns.ens)!;
+  assert.equal((await app.request(`/buy/${other.ens}`)).status, 404);
+});

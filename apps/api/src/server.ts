@@ -4,6 +4,7 @@ import { createPaywall, type HederaNetwork } from "@ix/payin";
 import type { PayerLabel, TapeEntry } from "@ix/shared";
 import { SpendCaps, capsFromEnv, hederaSigner } from "@ix/payout";
 import { makeBuyUpstream } from "./upstream.ts";
+import { createEnsReader, createSellerResolver } from "@ix/ens";
 
 const tape: TapeEntry[] = [];
 const list = (v?: string) => (v ?? "").replace(/\s+#.*$/, "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -41,7 +42,12 @@ const buyUpstream = paywall
   ? makeBuyUpstream({ tape, signer: hederaSigner(), caps: new SpendCaps(capsFromEnv()) })
   : undefined;
 
+// Sellers are read from ENS on every paid request (short cache), so editing a record redirects the next payment.
+const ens = process.env.SEPOLIA_RPC_URL ? createSellerResolver(createEnsReader()) : undefined;
+if (!ens) console.warn("SEPOLIA_RPC_URL not set: resolving sellers from the seed list");
+
 const app = createApp({
+  resolveSeller: ens?.resolveSeller,
   sellers: loadSeed,
   tape: () => tape,
   paywall,
