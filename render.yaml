@@ -1,0 +1,24 @@
+# Render blueprint: New > Blueprint > pick this repo. Secrets are entered in the dashboard (sync: false).
+services:
+  - type: web
+    name: interchange-api
+    runtime: docker
+    plan: free               # sleeps after 15 min idle: keep awake with an external ping to /health (see README)
+    healthCheckPath: /health
+    envVars:
+      - { key: HEDERA_NETWORK, value: testnet }
+      - { key: HEDERA_ACCOUNT_ID, sync: false }
+      - { key: HEDERA_PRIVATE_KEY, sync: false }
+      - { key: HCS_LEDGER_TOPIC, value: "0.0.11748897" }
+      - { key: HCS_DECISION_TOPIC, value: "0.0.11748899" }
+      - { key: MIRROR_URL, value: https://testnet.mirrornode.hedera.com }
+      - { key: X402_FACILITATOR_URL, value: https://api.testnet.blocky402.com }
+      - { key: X402_NETWORK, value: hedera:testnet }
+      - { key: USDC_TOKEN_ID, value: "0.0.429274" }
+      - { key: SEPOLIA_RPC_URL, sync: false }
+      - { key: ENS_ROUTER_PRIVATE_KEY, sync: false }
+      - { key: ENS_PARENT_NAME, value: interchange.eth }
+      - { key: GROQ_API_KEY, sync: false }
+      - { key: OWN_TEST_ACCOUNTS, sync: false }
+      - { key: ARRANGED_ACCOUNTS, sync: false }
+      - { key: PUBLIC_BASE_URL, sync: false }
