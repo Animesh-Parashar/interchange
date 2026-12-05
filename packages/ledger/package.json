@@ -6,6 +6,9 @@
   "main": "src/index.ts",
   "dependencies": {
     "@hashgraph/sdk": "2.81.0",
+    "@hashgraphonline/standards-sdk": "0.1.192",
+    "@hiero-did-sdk/registrar": "~0.1.8",
+    "@hiero-did-sdk/resolver": "~0.1.8",
     "@ix/shared": "workspace:*"
   }
 }
