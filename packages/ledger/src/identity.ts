@@ -1,7 +1,7 @@
 // The router's agent identity: an HCS-14 Universal Agent ID wrapping a did:hedera issued for
 // the router's own account, and its listing in the HOL Registry Broker as an x402 agent.
 // Kept out of the package index: the standards SDK is large and the API server does not need it.
-import type { Client } from "@hashgraph/sdk";
+import { PrivateKey, type Client } from "@hashgraph/sdk";
 
 // The SDK's published .d.ts files use extensionless relative imports, which NodeNext resolution
 // cannot follow, so the few members used here are typed locally and the SDK is loaded on demand.
@@ -137,7 +137,8 @@ export async function registerInDirectory(r: RegistrationInput, baseUrl = REGIST
   await rb.authenticateWithLedgerCredentials({
     accountId: r.accountId,
     network: `hedera:${r.network}`,
-    hederaPrivateKey: r.privateKey,
+    // DER carries the key type; a bare hex key would be read as ED25519 and fail the account check.
+    hederaPrivateKey: PrivateKey.fromStringECDSA(r.privateKey.replace(/^0x/, "")).toStringDer(),
     expiresInMinutes: 30,
     label: "interchange",
   });
