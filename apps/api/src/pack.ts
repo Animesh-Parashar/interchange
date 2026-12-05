@@ -32,6 +32,7 @@ import {
   staticTreasury,
 } from "@ix/router";
 import { ensRouter, type SellerResolver } from "@ix/ens";
+import { mirrorChain } from "@ix/treasury";
 
 export const CATEGORIES_PATH = fileURLToPath(new URL("../data/categories.json", import.meta.url));
 const PROBE_BOOK_PATH = fileURLToPath(new URL("../../../.data/probes.json", import.meta.url));
@@ -62,6 +63,8 @@ export interface RouterRuntimeOptions {
   buyFn?: typeof buy;
   probeBookPath?: string | null;
   categoriesPath?: string;
+  /** Reference HBAR/USD for the swap intent's minimum output (Chainlink on Hedera); falls back to the network rate. */
+  swapRef?: () => Promise<{ price: number; source: string } | null>;
 }
 
 const flag = (v: string | undefined, d = false) => (v === undefined || v === "" ? d : /^(1|on|true|yes)$/i.test(v.trim()));
@@ -82,7 +85,7 @@ export function createRouterRuntime(o: RouterRuntimeOptions) {
     pair: "HBAR-USDC",
     account: o.routerAccount,
     sampleSellerUrl: sample(),
-    slippageBps: Number(env.PACK_SLIPPAGE_BPS ?? 100),
+    slippageBps: Number(env.PACK_SLIPPAGE_BPS ?? 50),
     ...over,
   });
 
@@ -159,7 +162,9 @@ export function createRouterRuntime(o: RouterRuntimeOptions) {
     );
   }
 
-  return { catalogue, book, prober, refreshCategories, plan, orders, margin, ctxFor, doBuy, hbarUsd: () => o.treasury.hbarUsd() };
+  return { catalogue, book, prober, refreshCategories, plan, orders, margin, ctxFor, doBuy, hbarUsd: () => o.treasury.hbarUsd(),
+    swapRef: () => (o.swapRef ? o.swapRef().catch(() => null) : Promise.resolve(null)),
+  };
 }
 
 export type RouterRuntime = ReturnType<typeof createRouterRuntime>;
@@ -267,7 +272,8 @@ export function packRoute(rt: RouterRuntime, paywall: Paywall, o: Pick<RouterRun
       quotes.clear(); // the next buyer gets a fresh quote
       const decisions: Decision[] = [];
       for (const d of p.decisions) decisions.push(await emitDecision(o.onDecision, d));
-      const ctx = rt.ctxFor({ pool: body.pool, hbarUsd: await rt.hbarUsd() });
+      const [hbarUsd, swapRef] = await Promise.all([rt.hbarUsd(), rt.swapRef()]);
+      const ctx = rt.ctxFor({ pool: body.pool, hbarUsd, swapRef });
       try {
         const r = await composePack({
           plan: p,
@@ -349,6 +355,7 @@ export function routerFromEnv(o: {
     onDecision: o.onDecision,
     onUpstream: o.onUpstream,
     routerAccount: account,
+    swapRef: chainlinkRef(),
   });
   const intervalMs = Math.max(1, Number(env.PROBE_INTERVAL_MIN ?? 60)) * 60_000;
   const run = async () => {
@@ -372,7 +379,19 @@ export function routerFromEnv(o: {
   };
 }
 
-function notify(hook: RouterRuntimeOptions["onUpstream"], orderId: string, seller: Seller, r: BuyResult) {
+/** Chainlink HBAR/USD on Hedera, read through the mirror node and cached for a minute. */
+function chainlinkRef(): () => Promise<{ price: number; source: string } | null> {
+  const chain = mirrorChain();
+  let hit: { at: number; v: { price: number; source: string } } | null = null;
+  return async () => {
+    if (hit && Date.now() - hit.at < 60_000) return hit.v;
+    const o = await chain.chainlink();
+    hit = { at: Date.now(), v: { price: o.price, source: "chainlink" } };
+    return hit.v;
+  };
+}
+
+function notify(hook:RouterRuntimeOptions["onUpstream"], orderId: string, seller: Seller, r: BuyResult) {
   try {
     hook?.(orderId, seller, r);
   } catch (e) {
