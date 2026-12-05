@@ -142,7 +142,23 @@ pnpm ledger:identity --register   # list the router in the HOL Registry Broker (
 
 ## Treasury
 
-Some sellers charge USDC while most revenue arrives in HBAR. The agent decides when and how much HBAR to swap to USDC on SaucerSwap, based on pending demand and runway. Swaps are capped per trade and per day, and each one is logged with its reason on the decision topic.
+Some sellers charge USDC (`0.0.429274`) while most revenue arrives in HBAR. The treasury (`packages/treasury`) decides each cycle whether to swap HBAR to USDC on SaucerSwap V2. An LLM makes the decision and code enforces the limits.
+
+1. **Observe.** It reads the HBAR and USDC balances. USDC demand per order comes from the tape, or from the catalogue's USDC-priced pack parts when the tape is empty. It also computes runway in orders for each asset, reads Chainlink HBAR/USD on Hedera (proxy `0x59bC…2B4a`) and the network exchange rate, and gets a pool quote by simulating the exact swap from our own account. It **buys one HBAR/USD price over x402** from a cheap price-signal seller in the catalogue.
+2. **Decide.** Groq (`GROQ_MODEL`) receives those facts and the policy: keep USDC for `TREASURY_USDC_ORDERS` orders, the swap caps, and the largest allowed pool gap and bought-price gap to Chainlink. It must answer exactly `{"action":"SWAP"|"HOLD","hbarIn":n,"reason":"…"}`. Any other answer is rejected and the cycle holds.
+3. **Bound, in code.** Code cuts the size to `TREASURY_MAX_SWAP_HBAR` (default 5) and to what is left of `TREASURY_DAILY_HBAR` (15), and keeps `TREASURY_HBAR_RESERVE`. It holds when the pool pays more than `TREASURY_MAX_POOL_GAP_BPS` under Chainlink or when the bought price disagrees with Chainlink. Asset ids, router and pool are fixed in code. The minimum output is the higher of the Chainlink floor and the fresh pool quote, each less `TREASURY_SLIPPAGE_BPS`. Above `TREASURY_APPROVAL_HBAR` (3) the swap is written as PENDING and runs only after `pnpm treasury:approve <id>`.
+4. **Ask Naysayer.** Before any swap, the treasury pays `naysayer.interchange.eth` 0.01 USDC for a ruling on the exact intent. It swaps only on GRANTED, and only if the ruling's intent hash matches its own intent.
+5. **Act and record.** The decision goes to the HCS decision topic (type `SWAP`) with the facts, the model's answer, the code's changes and the Naysayer ruling (its HCS sequence number). It is written before the swap is sent, and the result is written after. The swap is `exactInput` on the V2 router (`0.0.1414040`) through the WHBAR/USDC 0.15% pool (`0.0.11736691`). Price-signal and ruling purchases are COST lines. The swap is listed under `other` in `/ledger` as `swap` and is not counted as revenue or cost.
+
+```
+pnpm treasury:run --once             # dry run: pays nothing, writes nothing, shows what it would do
+pnpm treasury:run --once --execute   # one real cycle
+pnpm treasury:approve <id>           # run a PENDING swap (caps, quote and Naysayer are checked again)
+```
+
+In the API process the cycle runs every `TREASURY_INTERVAL_MIN` (60) when `TREASURY_ENABLED=on`. It is off by default.
+
+On testnet the treasury has decided HOLD so far (decisions on topic `0.0.11748899`). USDC covers the policy, and the thin pool pays about 4–5% under Chainlink. Naysayer cannot grant any HBAR→`0.0.429274` swap today: SaucerSwap's QuoterV2 (`0.0.1390002`) is not associated with that token, so it cannot price the 0.15% pool, and Naysayer denies any swap it cannot price (`POOL_DRIFT`). The pack's swap intent now passes Naysayer's slippage check because its minimum comes from Chainlink rather than the network rate.
 
 ## API
 
@@ -182,6 +198,7 @@ packages/payout   x402 buyer side with spend caps
 packages/router   catalogue, probes, selection, pricing
 packages/ledger   HCS writer, mirror-node reconciler, identity
 packages/ens      ENSv2 names, records, roles
+packages/treasury LLM-decided HBAR -> USDC swaps with caps, approval and a Naysayer ruling
 apps/api          HTTP server
 apps/web          board and pay page
 ```
@@ -208,4 +225,5 @@ Work in progress during the hackathon.
 - Live: HCS-14 identity and a listing in the HOL Registry Broker (protocol x402).
 - Working on testnet: the composed pre-trade pack. One buyer payment of 0.767 HBAR bought a price signal (Darwin Desk flow, HBAR), a risk ruling (Naysayer, USDC) and a pool-health report (wader, HBAR) in parallel, under one order id on the tape, the ledger topic and the decision topic.
 - Running: hourly probes of 28 seller subnames, LLM categories, scored selection and the balance-aware margin.
-- In progress: the board and the treasury.
+- Running on testnet: treasury cycles (LLM decision, bought price signal, decisions on HCS); no swap yet, see Treasury.
+- In progress: the board.
