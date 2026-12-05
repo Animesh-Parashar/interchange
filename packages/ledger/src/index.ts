@@ -17,3 +17,22 @@ export {
 } from "./lines.ts";
 export { HcsWriter, sdkTransport, type HcsTransport, type Submitted, type WriteResult, type WriterOptions } from "./writer.ts";
 export { createRecorder, lineKey, recorderFromEnv, type Recorder } from "./recorder.ts";
+export { decodeMessage, ledgerMirror, type LedgerMirror, type MirrorTx, type TopicMessage } from "./mirror.ts";
+export {
+  DECIMALS,
+  USDC_TESTNET,
+  classifyUnrecorded,
+  formatAmount,
+  isFeeAccount,
+  onChain,
+  parseLedgerMessages,
+  reconcile,
+  type Books,
+  type LineStatus,
+  type Mismatch,
+  type Money,
+  type OnChainTx,
+  type OtherTx,
+  type ReconcileInput,
+  type ReconciledLine,
+} from "./reconcile.ts";
