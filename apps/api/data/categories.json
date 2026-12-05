@@ -15,10 +15,10 @@
   },
   "alih-pnl.interchange.eth": {
     "category": "risk",
-    "reason": "Provides audited revenue data for a Hedera account, serving as a risk assessment",
+    "reason": "Provides P&L audit, assessing trade/account risk",
     "model": "openai/gpt-oss-120b",
-    "inputHash": "2185ec5cb6830714",
-    "at": "2026-12-05T18:26:39.999Z"
+    "inputHash": "f6736d74bd5e29b5",
+    "at": "2026-12-05T18:29:35.089Z"
   },
   "copay-spot.interchange.eth": {
     "category": "price-signal",
@@ -36,10 +36,10 @@
   },
   "darwin-news.interchange.eth": {
     "category": "other",
-    "reason": "Provides news signals, not price, risk, or pool data",
+    "reason": "Provides news-based signals, not price, risk, or pool data",
     "model": "openai/gpt-oss-120b",
-    "inputHash": "33d1c1504494fd11",
-    "at": "2026-12-05T18:26:29.109Z"
+    "inputHash": "ed6005f6bb0ad04d",
+    "at": "2026-12-05T18:29:32.529Z"
   },
   "darwindesk-intel.interchange.eth": {
     "category": "other",
