@@ -64,6 +64,23 @@ Some sellers charge USDC while most revenue arrives in HBAR. The agent decides w
 | `GET /tape` | every quote and fill |
 | `POST /claim` | a seller claims its subname |
 
+## Paying Interchange
+
+Paid routes use x402 v2 with the `exact` scheme on `hedera:testnet`; the facilitator is Blocky402 by default (`X402_FACILITATOR_URL`).
+
+- **Settle on success.** The buyer's payment is verified, the route's work runs, and the payment is settled only if that work succeeded. Otherwise the buyer gets an error with `"charged": false` and nothing moves on chain.
+- **Prices** are set per request. A route can quote HBAR (tinybar) or any HTS token such as USDC `0.0.429274` (6 decimals). Given a US-dollar price, `usdQuotes` offers USDC first and HBAR at a given rate as a fallback. `/buy/:ensName` currently quotes in the seller's own asset plus the margin.
+- **Receipts.** A settled response carries `PAYMENT-RESPONSE`, `X-Payment-Transaction` (Hedera transaction id) and `X-Payment-Payer`.
+- **Idempotency.** Send the `payment-identifier` extension; a repeat with the same id and terms returns the first response and is never settled twice. The same id with different terms gets a 409.
+- **Discovery.** `GET /.well-known/x402` lists the paid routes.
+
+Try it with a funded testnet account:
+
+```
+BUYER_ACCOUNT_ID=0.0.x BUYER_PRIVATE_KEY=0x... \
+  node --import tsx packages/payin/src/pay-cli.ts http://localhost:8787/buy/spread-divergence.interchange.eth
+```
+
 ## Repository
 
 ```
