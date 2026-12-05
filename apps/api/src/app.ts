@@ -68,7 +68,7 @@ export function createApp(deps: AppDeps) {
       name: "Interchange",
       about: "x402 broker agent on Hedera; sellers are ENSv2 subnames",
       routes: ["/catalogue", "/buy/:ensName", "/pack/pretrade", "/ledger", "/tape", "/claim", "/claim/:ens/typed-data", "/.well-known/x402"],
-      pages: deps.web ? ["/", "/pay", "/integrate"] : [],
+      pages: deps.web ? ["/", "/pay", "/integrate", "/sellers"] : [],
     });
   app.get("/api", index);
   // Browsers get the board; API clients asking for JSON get the index.

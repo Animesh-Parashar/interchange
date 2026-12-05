@@ -128,13 +128,13 @@ export function ago(iso: string | number): string {
 
 // ---------- chrome ----------
 
-export function chrome(active: "board" | "pay" | "integrate") {
+export function chrome(active: "board" | "pay" | "integrate" | "sellers") {
   const link = (href: string, key: string, text: string) => `<a href="${href}" class="${key === active ? "on" : ""}">${text}</a>`;
   document.body.insertAdjacentHTML(
     "afterbegin",
     `<header class="top"><div class="wrap">
       <a class="brand" href="/">Interchange</a>
-      <nav>${link("/", "board", "Board")}${link("/pay/", "pay", "Pay")}${link("/integrate/", "integrate", "Integrate")}</nav>
+      <nav>${link("/", "board", "Board")}${link("/pay/", "pay", "Pay")}${link("/integrate/", "integrate", "Integrate")}${link("/sellers/", "sellers", "Sellers")}</nav>
       <span class="net">Hedera testnet · ENS Sepolia</span>
     </div></header>`,
   );

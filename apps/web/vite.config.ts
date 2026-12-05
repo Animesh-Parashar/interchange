@@ -11,7 +11,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 4000,
     rollupOptions: {
       input: Object.fromEntries(
-        Object.entries({ board: "./index.html", pay: "./pay/index.html", integrate: "./integrate/index.html" })
+        Object.entries({ board: "./index.html", pay: "./pay/index.html", integrate: "./integrate/index.html", sellers: "./sellers/index.html" })
           .map(([k, p]) => [k, page(p)] as const)
           .filter(([, p]) => existsSync(p)),
       ),
@@ -19,6 +19,6 @@ export default defineConfig({
   },
   // `pnpm --filter @ix/web dev` proxies the API so the pages work against a local server.
   server: {
-    proxy: Object.fromEntries(["/catalogue", "/tape", "/ledger", "/buy", "/pack", "/.well-known", "/api", "/health"].map((p) => [p, api])),
+    proxy: Object.fromEntries(["/catalogue", "/tape", "/ledger", "/buy", "/pack", "/.well-known", "/api", "/health", "/claim"].map((p) => [p, api])),
   },
 });
