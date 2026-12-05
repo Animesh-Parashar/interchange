@@ -13,6 +13,7 @@ import {
   decodeOwnedAccounts,
   encodeConsentProof,
   existingClaimCovers,
+  parseEcdsaPrivateKey,
   parseMirrorAccount,
   recoverConsentSigner,
   validateClaim,
@@ -174,6 +175,16 @@ test("existingClaimCovers: same account with a valid proof that lasts as long", 
   assert.equal(await existingClaimCovers(req, listing, null, NOW), false);
   assert.equal(await existingClaimCovers({ ...req, expiresAt: req.expiresAt + 1n }, listing, existing, NOW), false);
   assert.equal(await existingClaimCovers(req, listing, existing, Number(req.expiresAt)), false);
+});
+
+test("parseEcdsaPrivateKey accepts hex and Hedera DER forms", () => {
+  const hex = "a".repeat(64);
+  assert.equal(parseEcdsaPrivateKey(`0x${hex}`), `0x${hex}`);
+  assert.equal(parseEcdsaPrivateKey(hex.toUpperCase()), `0x${hex}`);
+  assert.equal(parseEcdsaPrivateKey(`3030020100300706052b8104000a04220420${hex}`), `0x${hex}`);
+  assert.equal(parseEcdsaPrivateKey(`302e0201010420${hex}a00706052b8104000a`), `0x${hex}`);
+  // ED25519 DER keys are refused.
+  assert.throws(() => parseEcdsaPrivateKey(`302e020100300506032b657004220420${hex}`));
 });
 
 test("parseMirrorAccount reads the mirror node shape", () => {

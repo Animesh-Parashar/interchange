@@ -14,7 +14,7 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import { publicKeyToAddress } from "viem/accounts";
+import { privateKeyToAccount, publicKeyToAddress } from "viem/accounts";
 import { ENS_DATA, ENSIP28_DOMAIN_CHAIN_ID, HEDERA_TESTNET_CHAIN_ID } from "@ix/shared";
 import { permissionedResolverAbi } from "./abi.ts";
 import { dnsEncode, encodeOwnedAccounts, evmToHederaId } from "./encoding.ts";
@@ -39,6 +39,12 @@ export const MAX_CONSENT_SECONDS = 2 * 365 * 24 * 3600;
 export const DEFAULT_CONSENT_SECONDS = 365 * 24 * 3600;
 
 export type ConsentInput = { ensName: string; account: Address; expiresAt: bigint };
+
+/** Checksummed address, or null if `s` is not a 20-byte hex address. */
+export const normalizeAddress = (s: string): Address | null => (isAddress(s, { strict: false }) ? getAddress(s) : null);
+
+/** True for the long-zero EVM form of a Hedera account id (0x000...0<num>), which no key can sign for. */
+export const isLongZeroAddress = (s: string): boolean => /^0x0{24}[0-9a-fA-F]{16}$/.test(s);
 
 /** Typed data for viem's signTypedData / recoverTypedDataAddress. */
 export function consentTypedData(c: ConsentInput) {
@@ -105,6 +111,31 @@ export async function recoverConsentSigner(c: ConsentInput, signature: Hex): Pro
 export async function verifyConsent(c: ConsentInput, signature: Hex): Promise<boolean> {
   const signer = await recoverConsentSigner(c, signature);
   return !!signer && isAddressEqual(signer.address, c.account);
+}
+
+/**
+ * A Hedera ECDSA secp256k1 private key as 0x-hex. Accepts 0x-hex, bare hex, or the DER form
+ * the Hedera portal and SDK print (302e0201010420<key>a00706052b8104000a or 3030...0420<key>).
+ */
+export function parseEcdsaPrivateKey(input: string): Hex {
+  const s = input.trim().replace(/^0x/i, "").toLowerCase();
+  if (/^[0-9a-f]{64}$/.test(s)) return `0x${s}`;
+  const sec1 = /^302e0201010420([0-9a-f]{64})a00706052b8104000a$/.exec(s);
+  if (sec1) return `0x${sec1[1]}`;
+  const pkcs8 = /^3030020100300706052b8104000a04220420([0-9a-f]{64})$/.exec(s);
+  if (pkcs8) return `0x${pkcs8[1]}`;
+  throw new Error("expected a 32-byte ECDSA secp256k1 private key (hex or DER)");
+}
+
+/** A seller's signing key: its EVM alias, its compressed public key (as on Hedera) and a consent signer. */
+export function consentKey(privateKey: Hex) {
+  const acct = privateKeyToAccount(privateKey);
+  return {
+    account: acct,
+    address: acct.address,
+    compressedKey: compressPublicKey(acct.publicKey),
+    sign: (c: ConsentInput): Promise<Hex> => acct.signTypedData(consentTypedData(c)),
+  };
 }
 
 /** `accounts[296][<addr>]` value: abi.encode(uint256 expiresAt, bytes signature). */
