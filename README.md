@@ -160,6 +160,17 @@ In the API process the cycle runs every `TREASURY_INTERVAL_MIN` (60) when `TREAS
 
 On testnet the treasury has decided HOLD so far (decisions on topic `0.0.11748899`). USDC covers the policy, and the thin pool pays about 4–5% under Chainlink. Naysayer cannot grant any HBAR→`0.0.429274` swap today: SaucerSwap's QuoterV2 (`0.0.1390002`) is not associated with that token, so it cannot price the 0.15% pool, and Naysayer denies any swap it cannot price (`POOL_DRIFT`). The pack's swap intent now passes Naysayer's slippage check because its minimum comes from Chainlink rather than the network rate.
 
+## Web
+
+The same service serves a public site built from `apps/web` (Vite, plain TypeScript):
+
+- `/` the board: outside revenue, outside payers, upstream teams paid and net from `/ledger`; the catalogue with each seller's ENS record; the tape with HashScan links; the books with own-test and arranged payers shown apart from outside revenue; and the latest decisions read from the decision topic on the mirror node.
+- `/pay/` buys a pre-trade pack (or one seller through `/buy`) from the browser. The page gets the 402 quote, signs the x402 transfer in the browser with a testnet ECDSA key that never leaves the tab, and shows each upstream part, its seller and its transfer on HashScan next to the buyer's settlement. Wallet signing is not supported yet.
+- `/integrate/` the 402 as `curl` and a short TypeScript buyer using `@x402/fetch` and `@x402/hedera`.
+- `/sellers/` a seller claims its subname by signing the ENSIP-28 consent with a browser wallet.
+
+The JSON index moved to `GET /api` (`GET /` still returns it to clients that ask for `application/json`). The Docker image runs `pnpm --filter @ix/web build`; for local work, `pnpm --filter @ix/web build` once, or `pnpm --filter @ix/web dev` with the API on port 8787.
+
 ## API
 
 | Route | |
@@ -200,7 +211,7 @@ packages/ledger   HCS writer, mirror-node reconciler, identity
 packages/ens      ENSv2 names, records, roles
 packages/treasury LLM-decided HBAR -> USDC swaps with caps, approval and a Naysayer ruling
 apps/api          HTTP server
-apps/web          board and pay page
+apps/web          board, pay, integrator and seller pages
 ```
 
 Built with TypeScript on Node 22, `@x402/*`, `@hashgraph/sdk` and viem.
