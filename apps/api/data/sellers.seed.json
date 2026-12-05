@@ -1,0 +1,545 @@
+[
+  {
+    "label": "spread-divergence",
+    "name": "Spread (divergence)",
+    "endpoint": "https://spread-agent.vercel.app/signal/divergence?pair=ETH/USD",
+    "method": "GET",
+    "price": "1000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11695211",
+    "category": "price-signal",
+    "repo": "https://github.com/Boblee24/Spread",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "spread-regime",
+    "name": "Spread (regime)",
+    "endpoint": "https://spread-agent.vercel.app/signal/regime",
+    "method": "GET",
+    "price": "1000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11695211",
+    "category": "price-signal",
+    "repo": "https://github.com/Boblee24/Spread",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "shopper",
+    "name": "Shopper",
+    "endpoint": "https://shopper-service-xi.vercel.app/test",
+    "method": "GET",
+    "price": "100000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11727234",
+    "category": "risk",
+    "repo": "https://github.com/mokshupadhyay/shopper",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "naysayer",
+    "name": "Naysayer",
+    "endpoint": "https://naysayer-api.vercel.app/v1/verdict",
+    "method": "POST",
+    "price": "10000",
+    "asset": "0.0.429274",
+    "payTo": "0.0.11699103",
+    "category": "risk",
+    "repo": "https://github.com/duongnq2798/naysayer",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "mimir-council",
+    "name": "Mimir (council)",
+    "endpoint": "https://eth.mimirmarkets.xyz/api/x402/council",
+    "method": "GET",
+    "price": "10000",
+    "asset": "0.0.11689432",
+    "payTo": "0.0.11685916",
+    "category": "other",
+    "repo": "https://github.com/enliven17/mimir-ethglobal",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "mimir-trader",
+    "name": "Mimir (trader)",
+    "endpoint": "https://eth.mimirmarkets.xyz/api/x402/trader",
+    "method": "GET",
+    "price": "50000",
+    "asset": "0.0.11689432",
+    "payTo": "0.0.11685922",
+    "category": "other",
+    "repo": "https://github.com/enliven17/mimir-ethglobal",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "glasshouse-signal",
+    "name": "Glasshouse (signal)",
+    "endpoint": "https://glasshouse-six-peach.vercel.app/signal",
+    "method": "GET",
+    "price": "5000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11718009",
+    "category": "price-signal",
+    "repo": "https://github.com/vijaygopalbalasa/glasshouse",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "glasshouse-scout",
+    "name": "Glasshouse (scout brief)",
+    "endpoint": "https://glasshouse-six-peach.vercel.app/scout/brief",
+    "method": "GET",
+    "price": "1000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11727205",
+    "category": "price-signal",
+    "repo": "https://github.com/vijaygopalbalasa/glasshouse",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "darwin-news",
+    "name": "Darwin Desk (news)",
+    "endpoint": "https://darwin-api.45.147.46.18.sslip.io/v1/agents/news/signal",
+    "method": "GET",
+    "price": "1000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11720674",
+    "category": "price-signal",
+    "repo": "https://github.com/darwin-desk/darwin-desk",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "darwin-flow",
+    "name": "Darwin Desk (flow)",
+    "endpoint": "https://darwin-api.45.147.46.18.sslip.io/v1/agents/flow/signal",
+    "method": "GET",
+    "price": "1000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11730014",
+    "category": "price-signal",
+    "repo": "https://github.com/darwin-desk/darwin-desk",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "wader",
+    "name": "wader-agent",
+    "endpoint": "https://134.209.89.233.sslip.io/report?pool=0x37814edc1ae88cf27c0c346648721fb04e7e0ae7",
+    "method": "GET",
+    "price": "50000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11725703",
+    "category": "pool-health",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "vouch-price",
+    "name": "Vouch (price)",
+    "endpoint": "https://usevouch.fly.dev/v1/price?pair=HBAR-USDC",
+    "method": "GET",
+    "price": "1500",
+    "asset": "0.0.429274",
+    "payTo": "0.0.11726403",
+    "category": "price-signal",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "vouch-signal",
+    "name": "Vouch (signal)",
+    "endpoint": "https://usevouch.fly.dev/v1/signal",
+    "method": "GET",
+    "price": "3000",
+    "asset": "0.0.429274",
+    "payTo": "0.0.11726403",
+    "category": "price-signal",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "oracle7",
+    "name": "oracle7.lien.eth",
+    "endpoint": "https://oracle7-production.up.railway.app/quote/HBAR-USDC",
+    "method": "GET",
+    "price": "1000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11716440",
+    "category": "price-signal",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "sealcell",
+    "name": "Sealcell",
+    "endpoint": "https://da2e2808fc5ae0583f5882963ab8665bf80e6d71-8080.dstack-pha1-prod5.phala.network/v1/snapshot",
+    "method": "GET",
+    "price": "20000",
+    "asset": "0.0.429274",
+    "payTo": "0.0.11738163",
+    "category": "pool-health",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "hubx",
+    "name": "HubX verdict",
+    "endpoint": "https://3000-agqyg74ce2kalsrwylfztsupou.instabox.tech/verdict?asset=0.0.3951117",
+    "method": "GET",
+    "price": "10000",
+    "asset": "0.0.429274",
+    "payTo": "0.0.11727475",
+    "category": "pool-health",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "copay-spot",
+    "name": "CoPay (spot price)",
+    "endpoint": "https://copay.akuti.xyz/v1/r/spot-price",
+    "method": "GET",
+    "price": "11500",
+    "asset": "0.0.429274",
+    "payTo": "0.0.11744463",
+    "category": "price-signal",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "provenue",
+    "name": "Provenue Auditor",
+    "endpoint": "https://provenue-auditor.vercel.app/v1/audit/quick",
+    "method": "GET",
+    "price": "100000",
+    "asset": "0.0.429274",
+    "payTo": "0.0.11738099",
+    "category": "risk",
+    "repo": "https://github.com/avishrakshe/Provenue",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "alih-brief",
+    "name": "alih (kopi brief)",
+    "endpoint": "https://alih-sooty.vercel.app/kopi/v1/brief",
+    "method": "GET",
+    "price": "10000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11685553",
+    "category": "risk",
+    "repo": "https://github.com/PugarHuda/alih",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "alih-pnl",
+    "name": "alih (audit pnl)",
+    "endpoint": "https://alih-sooty.vercel.app/audit/v1/pnl",
+    "method": "GET",
+    "price": "5000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11685553",
+    "category": "risk",
+    "repo": "https://github.com/PugarHuda/alih",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "paidcheck",
+    "name": "PaidCheck",
+    "endpoint": "https://api.paidcheck.dev/check",
+    "method": "POST",
+    "price": "5000",
+    "asset": "0.0.429274",
+    "payTo": "0.0.10398276",
+    "category": "risk",
+    "repo": "https://github.com/n0ctr1/paidcheck",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "morado",
+    "name": "Morado",
+    "endpoint": "https://trymorado.vercel.app/api/forecast/latest",
+    "method": "GET",
+    "price": "5000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11733975",
+    "category": "price-signal",
+    "repo": "https://github.com/UEddy/Morado",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "verdict-market",
+    "name": "Verdict (market line)",
+    "endpoint": "https://verdict-84k.pages.dev/api/market",
+    "method": "GET",
+    "price": "1000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11735733",
+    "category": "price-signal",
+    "repo": "https://github.com/Cikle/verdict",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "doomsday",
+    "name": "Doomsday Herald",
+    "endpoint": "https://doomsday-885cba.indiasouthcentral.cloudapp.azure.com/items",
+    "method": "GET",
+    "price": "100000",
+    "asset": "HBAR",
+    "payTo": "0.0.11718836",
+    "category": "other",
+    "repo": "https://github.com/Nixon-CSE/doomsday",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "darwindesk-intel",
+    "name": "DarwinDesk (intel)",
+    "endpoint": "https://darwindesk.vercel.app/api/intel/signal",
+    "method": "GET",
+    "price": "100000",
+    "asset": "HBAR",
+    "payTo": "0.0.11723409",
+    "category": "price-signal",
+    "repo": "https://github.com/AAshu1412/darwindesk",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "licencedesk",
+    "name": "LicenceDesk",
+    "endpoint": "https://licencedesk.vercel.app/api/quote",
+    "method": "GET",
+    "price": "100000",
+    "asset": "HBAR",
+    "payTo": "0.0.11685850",
+    "category": "other",
+    "repo": "https://github.com/Cubiczan/licencedesk",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "h402",
+    "name": "h402 supplier",
+    "endpoint": "https://supplier.h402.007575.xyz/search",
+    "method": "POST",
+    "price": "10000",
+    "asset": "0.0.429274",
+    "payTo": "0.0.11734922",
+    "category": "other",
+    "repo": "https://github.com/HimanshuM685/h402",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "agentbadge",
+    "name": "AgentBadge market feed",
+    "endpoint": "https://agentbadge.xyz/api/v1/hedera-commerce/market-feed",
+    "method": "GET",
+    "price": "200000",
+    "asset": "HBAR",
+    "payTo": "0.0.5266613",
+    "category": "other",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  },
+  {
+    "label": "rachax402",
+    "name": "Rachax402 analyzer",
+    "endpoint": "https://rachax402-analyzer.vercel.app/analyze",
+    "method": "POST",
+    "price": "20000000",
+    "asset": "HBAR",
+    "payTo": "0.0.11713093",
+    "category": "other",
+    "repo": "https://github.com/Nkovaturient/Rachax402",
+    "status": "unverified",
+    "reliability": {
+      "probes": 0,
+      "success": 0,
+      "lastOk": null,
+      "consecutiveFails": 0
+    },
+    "own": false
+  }
+]
