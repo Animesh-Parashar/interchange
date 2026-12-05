@@ -7,6 +7,8 @@ export {
   HEADER_CHARGED,
   HEADER_PAYER,
   HEADER_TX,
+  ORDER_ID,
+  orderIdOf,
   type HederaNetwork,
   type PaidRouteInfo,
   type PaidRouteOptions,

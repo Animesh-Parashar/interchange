@@ -8,7 +8,7 @@
 //
 // Steps 2-4 use the library's default "authorization" flow: settlement happens after the
 // handler and is cancelled when the handler responds with status >= 400.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Context, Handler } from "hono";
 import {
   HTTPFacilitatorClient,
@@ -43,6 +43,8 @@ export interface Settlement {
   asset: PayAsset;
   network: HederaNetwork;
   paymentId: string | null;
+  /** One id for the buyer leg and every upstream leg of this request: the payment id when sent. */
+  orderId: string;
   method: string;
   path: string;
   description: string;
@@ -93,6 +95,14 @@ export const HEADER_TX = "X-Payment-Transaction";
 export const HEADER_PAYER = "X-Payment-Payer";
 export const HEADER_CHARGED = "X-Payment-Charged";
 export const DEFAULT_FACILITATOR = "https://api.testnet.blocky402.com";
+
+/** Hono context key holding the order id of a paid request, set before the handler runs. */
+export const ORDER_ID = "ix.orderId";
+
+/** Order id of the paid request being handled, for recording its upstream purchases. */
+export function orderIdOf(c: Context): string | undefined {
+  return c.get(ORDER_ID) as string | undefined;
+}
 
 /** Idempotency fingerprint: the payment terms the buyer signed for, plus the resource. */
 export function paymentFingerprint(method: string, path: string, accepted: PaymentPayload["accepted"]): string {
@@ -222,6 +232,8 @@ export class Paywall {
       // 2. Idempotency.
       const payload = decodePayment(c.req.header("payment-signature") ?? c.req.header("x-payment"));
       const paymentId = payload ? extractPaymentIdentifier(payload) : null;
+      const orderId = paymentId ?? `ord_${randomUUID().replace(/-/g, "")}`;
+      if (payload) c.set(ORDER_ID, orderId);
       let idemKey: string | null = null;
       let fingerprint = "";
       if (payload && paymentId) {
@@ -277,6 +289,7 @@ export class Paywall {
         asset: quoteAsset(payload.accepted.asset),
         network: this.network,
         paymentId,
+        orderId,
         method,
         path,
         description: route.description,

@@ -277,3 +277,29 @@ test("discovery lists paid routes", () => {
   assert.equal(d.routes[0]!.method, "GET");
   assert.ok(d.extensions.includes(PAYMENT_IDENTIFIER));
 });
+
+test("the handler sees one order id that the settlement carries: the payment id, or a generated one", async () => {
+  const { orderIdOf } = await import("./index.ts");
+  const fac = mockFacilitator();
+  const settled: Settlement[] = [];
+  const paywall = createPaywall({ payTo: PAY_TO, facilitators: [fac.client], onSettled: (s) => void settled.push(s) });
+  const seen: (string | undefined)[] = [];
+  const app = new Hono();
+  app.get(
+    "/buy/:name",
+    paywall.paid({
+      description: "test purchase",
+      price: () => ({ amount: "1050000", asset: "HBAR" }),
+      handler: (c) => {
+        seen.push(orderIdOf(c));
+        return Response.json({ ok: true });
+      },
+    }),
+  );
+  const required = await quote(app, "/buy/a.ix.eth");
+  await app.request("/buy/a.ix.eth", { headers: pay(required, "pay_0123456789abcdef0123") });
+  await app.request("/buy/a.ix.eth", { headers: pay(required) });
+  assert.equal(seen[0], "pay_0123456789abcdef0123");
+  assert.match(seen[1]!, /^ord_[0-9a-f]{32}$/);
+  assert.deepEqual(settled.map((s) => s.orderId), seen);
+});
