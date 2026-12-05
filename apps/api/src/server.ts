@@ -8,6 +8,7 @@ import { createEnsReader, createSellerResolver } from "@ix/ens";
 import { ledgerFromEnv, onDecision, useLedger } from "./ledger.ts";
 import { routerFromEnv } from "./pack.ts";
 import { claimDepsFromEnv, claimRoutes } from "./claim.ts";
+import { startTreasury } from "./treasury.ts";
 
 const tape: TapeEntry[] = [];
 const list = (v?: string) => (v ?? "").replace(/\s+#.*$/, "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -86,4 +87,13 @@ const app = createApp({
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`interchange api on :${port}`));
 router.start();
+// Treasury: an LLM-decided HBAR -> USDC swap cycle, off unless TREASURY_ENABLED=on.
+startTreasury({
+  sellers: () => router.rt.catalogue.sellers(),
+  tape: () => tape,
+  resolve: ens?.resolveSeller,
+  buyOptions: signer ? { signer, caps: spend } : undefined,
+  recorder: ledger?.recorder,
+  onUpstream: ledger?.onUpstream,
+});
 paywall?.init().catch((e) => console.warn(`facilitator not reachable yet: ${e instanceof Error ? e.message : e}`));
