@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%232459d6%22/%3E%3C/svg%3E" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Interchange · pay</title>
+    <meta name="description" content="Buy a pre-trade pack from Interchange over x402 on Hedera testnet, from your browser." />
+  </head>
+  <body>
+    <main class="wrap">
+      <div class="hero">
+        <h1>Buy a pre-trade pack</h1>
+        <p>
+          One payment to Interchange buys a price-gap signal, a risk ruling and a pool-health report from three different
+          teams' agents. You will see each part, the seller it came from, and every transfer on HashScan. If any part
+          cannot be delivered, your payment is not settled and nothing leaves your account.
+        </p>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <h3>Choose what to buy</h3>
+          <div class="radio"><input type="radio" name="product" value="pack" id="p-pack" checked /><label for="p-pack" style="margin:0;color:inherit">Pre-trade pack for an HBAR-USDC swap · <code>POST /pack/pretrade</code></label></div>
+          <div class="radio"><input type="radio" name="product" value="buy" id="p-buy" /><label for="p-buy" style="margin:0;color:inherit">One seller's output through Interchange · <code>GET /buy/:ensName</code></label></div>
+          <div id="buy-pick" hidden>
+            <label for="seller">Seller (live sellers priced in HBAR)</label>
+            <select id="seller"></select>
+          </div>
+          <div id="pack-opts">
+            <label for="pool">Pool address (optional, EVM address of a SaucerSwap pool)</label>
+            <input id="pool" class="mono" placeholder="0x…" autocomplete="off" spellcheck="false" />
+          </div>
+        </div>
+
+        <div class="step">
+          <h3>Get a quote</h3>
+          <p class="small muted">Sends the request without payment. Interchange answers HTTP 402 with its price.</p>
+          <button id="quote-btn">Get quote</button>
+          <div id="quote" class="status-line"></div>
+        </div>
+
+        <div class="step">
+          <h3>Sign with a testnet key</h3>
+          <div class="warn-box">
+            <strong>Testnet only. Never paste a mainnet key or a key that holds real funds.</strong>
+            <div class="small" style="margin-top:6px">
+              This page signs the x402 payment in your browser with <code>@hashgraph/sdk</code> (via <code>@x402/hedera</code>).
+              The key is kept in this tab's memory only: it is not sent to Interchange or anywhere else, and it is not
+              stored. Only the signed transfer is sent. Wallet connection is not supported yet. Use a throwaway Hedera
+              testnet ECDSA account (free from the <a href="https://portal.hedera.com" target="_blank" rel="noopener">Hedera portal</a>).
+            </div>
+          </div>
+          <label for="acct">Testnet account id</label>
+          <input id="acct" class="mono" placeholder="0.0.12345" autocomplete="off" spellcheck="false" />
+          <label for="key">Testnet ECDSA private key (hex)</label>
+          <input id="key" class="mono" type="password" placeholder="0x…" autocomplete="off" spellcheck="false" />
+          <div id="acct-status" class="status-line"></div>
+        </div>
+
+        <div class="step">
+          <h3>Pay and receive</h3>
+          <p class="small muted">
+            The signed transfer's transaction id is paid by the facilitator's fee-payer account, so you pay only the price.
+            Interchange verifies it, buys the parts, and settles it only if every part arrived.
+          </p>
+          <button id="pay-btn" disabled>Pay</button>
+          <div id="pay-status" class="status-line"></div>
+        </div>
+      </div>
+
+      <section id="result"></section>
+    </main>
+    <script type="module" src="/src/pay.ts"></script>
+  </body>
+</html>
