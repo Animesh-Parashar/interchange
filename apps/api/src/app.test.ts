@@ -28,3 +28,46 @@ test("seed parses and names sellers under the parent", async () => {
   assert.ok(sellers.every((s) => s.ens.endsWith(".ix-test.eth")));
   assert.equal(new Set(sellers.map((s) => s.ens)).size, sellers.length);
 });
+
+test("/buy and discovery with a paywall", async () => {
+  const { createPaywall } = await import("@ix/payin");
+  const { loadSeed, marginQuote } = await import("./app.ts");
+  const paywall = createPaywall({
+    payTo: "0.0.5000",
+    facilitators: [
+      {
+        getSupported: async () => ({
+          kinds: [{ x402Version: 2, scheme: "exact", network: "hedera:testnet", extra: { feePayer: "0.0.7162784" } }],
+          extensions: [],
+          signers: {},
+        }),
+        verify: async () => ({ isValid: false, invalidReason: "unused" }),
+        settle: async () => ({ success: false, transaction: "", network: "hedera:testnet" }),
+      },
+    ],
+  });
+  const sellers = loadSeed("ix-test.eth");
+  const app = createApp({ sellers: () => sellers, tape: () => [], paywall, publicBaseUrl: "https://ix.example" });
+
+  const unknown = await app.request("/buy/nobody.ix-test.eth");
+  assert.equal(unknown.status, 404);
+
+  const seller = sellers.find((s) => s.asset === "HBAR")!;
+  const res = await app.request(`/buy/${seller.ens}`);
+  assert.equal(res.status, 402);
+  assert.ok(res.headers.get("PAYMENT-REQUIRED"));
+
+  const d = (await (await app.request("/.well-known/x402")).json()) as { resources: string[] };
+  assert.deepEqual(d.resources, ["https://ix.example/buy/:ensName"]);
+
+  assert.equal(marginQuote({ ...seller, price: "1000000" }, 500).amount, "1050000");
+  assert.equal(marginQuote({ ...seller, price: "1" }, 500).amount, "2"); // rounds up
+
+  assert.equal((await app.request("/catalogue")).status, 200);
+});
+
+test("/buy without a paywall is unavailable", async () => {
+  const app = createApp({ sellers: () => [], tape: () => [] });
+  assert.equal((await app.request("/buy/x.ix.eth")).status, 503);
+  assert.deepEqual(await (await app.request("/.well-known/x402")).json(), { version: 1, resources: [] });
+});

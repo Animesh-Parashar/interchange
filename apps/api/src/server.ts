@@ -1,8 +1,46 @@
 import { serve } from "@hono/node-server";
 import { createApp, loadSeed } from "./app.ts";
-import type { TapeEntry } from "@ix/shared";
+import { createPaywall, type HederaNetwork } from "@ix/payin";
+import type { PayerLabel, TapeEntry } from "@ix/shared";
 
 const tape: TapeEntry[] = [];
-const app = createApp({ sellers: loadSeed, tape: () => tape });
+const list = (v?: string) => (v ?? "").replace(/\s+#.*$/, "").split(",").map((s) => s.trim()).filter(Boolean);
+const ownTest = new Set(list(process.env.OWN_TEST_ACCOUNTS));
+const arranged = new Set(list(process.env.ARRANGED_ACCOUNTS));
+const labelFor = (payer: string): PayerLabel =>
+  ownTest.has(payer) ? "own-test" : arranged.has(payer) ? "arranged" : "outside";
+
+const payTo = process.env.HEDERA_ACCOUNT_ID;
+const paywall = payTo
+  ? createPaywall({
+      payTo,
+      network: (process.env.X402_NETWORK ?? "hedera:testnet") as HederaNetwork,
+      facilitatorUrl: list(process.env.X402_FACILITATOR_URL).length ? list(process.env.X402_FACILITATOR_URL) : undefined,
+      onSettled: (s) => {
+        console.log(`settled ${s.amount} ${s.asset} from ${s.payer} for ${s.path}: ${s.hashscan}`);
+        tape.push({
+          ts: new Date().toISOString(),
+          orderId: s.paymentId ?? s.txId,
+          kind: "FILL",
+          side: "sell",
+          ens: decodeURIComponent(s.path.split("/").pop() ?? ""),
+          amount: s.amount,
+          asset: s.asset,
+          txId: s.txId,
+          label: labelFor(s.payer),
+        });
+      },
+      onSettleFailed: (f) => console.warn(`settlement failed for ${f.path}: ${f.reason}`),
+    })
+  : undefined;
+if (!paywall) console.warn("HEDERA_ACCOUNT_ID not set: paid routes are disabled");
+
+const app = createApp({
+  sellers: loadSeed,
+  tape: () => tape,
+  paywall,
+  publicBaseUrl: process.env.PUBLIC_BASE_URL,
+});
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`interchange api on :${port}`));
+paywall?.init().catch((e) => console.warn(`facilitator not reachable yet: ${e instanceof Error ? e.message : e}`));

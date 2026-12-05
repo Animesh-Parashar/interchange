@@ -1,22 +1,55 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { Seller, type TapeEntry } from "@ix/shared";
+import {
+  HEADER_CHARGED,
+  HEADER_PAYER,
+  HEADER_TX,
+  QuoteError,
+  discovery,
+  type Paywall,
+  type PriceQuote,
+} from "@ix/payin";
 
 const seedUrl = new URL("../data/sellers.seed.json", import.meta.url);
 
 const SeedEntry = Seller.omit({ ens: true }).extend({ label: z.string().regex(/^[a-z0-9-]+$/) });
 
-/** Seed sellers, named `<label>.<ENS_PARENT_NAME>`. ENS (S5) becomes the source of truth once subnames exist. */
+/** Seed sellers, named `<label>.<ENS_PARENT_NAME>`. ENS becomes the source of truth once subnames exist. */
 export function loadSeed(parent = process.env.ENS_PARENT_NAME ?? "interchange.eth"): Seller[] {
   const raw = z.array(SeedEntry).parse(JSON.parse(readFileSync(seedUrl, "utf8")));
   return raw.map(({ label, ...s }) => ({ ...s, ens: `${label}.${parent}` }));
 }
 
-export function createApp(deps: { sellers: () => Seller[]; tape: () => TapeEntry[] }) {
+export interface AppDeps {
+  sellers: () => Seller[];
+  tape: () => TapeEntry[];
+  /** x402 paywall for paid routes; without it paid routes answer 503. */
+  paywall?: Paywall;
+  /** Price a buyer pays for one seller's output. Throw QuoteError to refuse. */
+  quote?: (seller: Seller) => PriceQuote | PriceQuote[];
+  /** Buys the seller's output upstream. Throw to leave the buyer uncharged. */
+  buyUpstream?: (seller: Seller, c: Context) => Promise<unknown>;
+  /** Base URL used in discovery; defaults to the request origin. */
+  publicBaseUrl?: string;
+}
+
+/** Seller price plus a margin (basis points), rounded up, in the seller's own asset. */
+export function marginQuote(seller: Seller, marginBps = Number(process.env.MARGIN_BPS_MIN ?? 500)): PriceQuote {
+  const amount = (BigInt(seller.price) * BigInt(10_000 + marginBps) + 9_999n) / 10_000n;
+  return { amount: amount.toString(), asset: seller.asset };
+}
+
+const stubUpstream = async (seller: Seller) => ({ ensName: seller.ens, note: "upstream purchase not wired yet" });
+
+export function createApp(deps: AppDeps) {
   const app = new Hono();
-  app.use("*", cors());
+  app.use(
+    "*",
+    cors({ exposeHeaders: ["PAYMENT-REQUIRED", "PAYMENT-RESPONSE", HEADER_TX, HEADER_PAYER, HEADER_CHARGED] }),
+  );
 
   app.get("/", (c) =>
     c.json({
@@ -34,13 +67,39 @@ export function createApp(deps: { sellers: () => Seller[]; tape: () => TapeEntry
 
   app.get("/tape", (c) => c.json({ entries: deps.tape() }));
 
-  // Stubs: owned by S1/S2/S3/S4/S5. Settlement order: verify buyer -> buy upstream -> settle buyer.
-  const todo = (stream: string) => (c: any) => c.json({ error: "not implemented", stream }, 501);
-  app.get("/buy/:ensName", todo("S1+S2+S5"));
-  app.post("/pack/pretrade", todo("S3"));
-  app.get("/ledger", todo("S4"));
-  app.post("/claim", todo("S5"));
-  app.get("/.well-known/x402", todo("S1"));
+  const findSeller = (ens: string) => {
+    const seller = deps.sellers().find((s) => s.ens === ens.toLowerCase());
+    if (!seller || seller.status === "pruned") throw new QuoteError(`unknown seller ${ens}`, 404);
+    return seller;
+  };
+
+  // Paid: verify the buyer's payment, buy upstream, settle the buyer only if the purchase succeeded.
+  const paywall = deps.paywall;
+  if (paywall) {
+    const quote = deps.quote ?? ((s: Seller) => marginQuote(s));
+    const buyUpstream = deps.buyUpstream ?? stubUpstream;
+    app.get(
+      "/buy/:ensName",
+      paywall.paid({
+        route: "GET /buy/:ensName",
+        description: "Buy one seller's output through Interchange",
+        price: (c) => quote(findSeller(c.req.param("ensName") ?? "")),
+        handler: async (c) => c.json(await buyUpstream(findSeller(c.req.param("ensName") ?? ""), c)),
+      }),
+    );
+  } else {
+    app.get("/buy/:ensName", (c) => c.json({ error: "payments not configured" }, 503));
+  }
+
+  app.get("/.well-known/x402", (c) => {
+    if (!paywall) return c.json({ version: 1, resources: [] });
+    return c.json(discovery(paywall, deps.publicBaseUrl ?? new URL(c.req.url).origin));
+  });
+
+  const todo = (c: Context) => c.json({ error: "not implemented" }, 501);
+  app.post("/pack/pretrade", todo);
+  app.get("/ledger", todo);
+  app.post("/claim", todo);
 
   return app;
 }
