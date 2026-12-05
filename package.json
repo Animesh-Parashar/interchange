@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --import tsx --test 'packages/*/src/**/*.test.ts' 'apps/*/src/**/*.test.ts'",
     "setup:topics": "node --env-file=.env --import tsx scripts/create-topics.ts",
-    "buy:once": "node --env-file=.env --import tsx scripts/buy-once.ts"
+    "buy:once": "node --env-file=.env --import tsx scripts/buy-once.ts",
+    "ledger:backfill": "node --env-file=.env --import tsx packages/ledger/scripts/backfill.ts"
   },
   "devDependencies": {
     "@types/node": "22",
