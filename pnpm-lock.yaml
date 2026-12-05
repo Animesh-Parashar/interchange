@@ -14,6 +14,12 @@ importers:
       '@ix/ledger':
         specifier: workspace:*
         version: link:packages/ledger
+      '@ix/payout':
+        specifier: workspace:*
+        version: link:packages/payout
+      '@ix/shared':
+        specifier: workspace:*
+        version: link:packages/shared
     devDependencies:
       '@types/node':
         specifier: '22'
@@ -2397,7 +2403,7 @@ snapshots:
 
   '@signinwithethereum/siwe-parser@4.2.1':
     dependencies:
-      '@noble/hashes': 1.7.1
+      '@noble/hashes': 1.8.0
       apg-js: 4.4.0
 
   '@signinwithethereum/siwe@4.2.1(ethers@6.16.0)(viem@2.58.10(typescript@7.0.2)(zod@4.6.7))':

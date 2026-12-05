@@ -11,7 +11,8 @@
     "start": "pnpm --filter @ix/api start",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --import tsx --test 'packages/*/src/**/*.test.ts' 'apps/*/src/**/*.test.ts'",
-    "setup:topics": "node --env-file=.env --import tsx scripts/create-topics.ts"
+    "setup:topics": "node --env-file=.env --import tsx scripts/create-topics.ts",
+    "buy:once": "node --env-file=.env --import tsx scripts/buy-once.ts"
   },
   "devDependencies": {
     "@types/node": "22",
@@ -20,6 +21,8 @@
   },
   "dependencies": {
     "@ix/ledger": "workspace:*",
-    "@hashgraph/sdk": "2.81.0"
+    "@hashgraph/sdk": "2.81.0",
+    "@ix/payout": "workspace:*",
+    "@ix/shared": "workspace:*"
   }
 }
