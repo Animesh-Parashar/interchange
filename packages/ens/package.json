@@ -10,7 +10,9 @@
   "scripts": {
     "register-parent": "node --env-file=../../.env --import tsx scripts/ens-register-parent.ts",
     "list-sellers": "node --env-file=../../.env --import tsx scripts/ens-list-sellers.ts",
-    "eac-demo": "node --env-file=../../.env --import tsx scripts/ens-eac-demo.ts"
+    "eac-demo": "node --env-file=../../.env --import tsx scripts/ens-eac-demo.ts",
+    "claim": "node --env-file-if-exists=../../.env --import tsx scripts/claim.ts",
+    "seller-edit": "node --env-file-if-exists=../../.env --import tsx scripts/seller-edit.ts"
   },
   "dependencies": {
     "@ix/shared": "workspace:*",
