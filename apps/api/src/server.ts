@@ -5,7 +5,7 @@ import type { PayerLabel, TapeEntry } from "@ix/shared";
 import { SpendCaps, capsFromEnv, hederaSigner } from "@ix/payout";
 import { makeBuyUpstream } from "./upstream.ts";
 import { createEnsReader, createSellerResolver } from "@ix/ens";
-import { ledgerFromEnv, useLedger } from "./ledger.ts";
+import { ledgerFromEnv, onDecision, useLedger } from "./ledger.ts";
 import { routerFromEnv } from "./pack.ts";
 
 const tape: TapeEntry[] = [];
@@ -63,7 +63,11 @@ const router = routerFromEnv({
   resolver: ens,
   buyOptions: signer ? { signer, caps: spend } : undefined,
   caps,
-  onDecision: (d) => console.log(`decision ${d.type} ${d.orderId}: ${d.reason}`),
+  onDecision: (d) => {
+    console.log(`decision ${d.type} ${d.orderId}: ${d.reason}`);
+    onDecision(d);
+  },
+  onUpstream: ledger?.onUpstream,
 });
 
 const app = createApp({

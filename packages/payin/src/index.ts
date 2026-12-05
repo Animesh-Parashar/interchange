@@ -35,4 +35,3 @@ export {
   type PriceQuote,
 } from "./price.ts";
 export { discovery, type Discovery } from "./discovery.ts";
-export { buyerPaymentRef } from "./payment-id.ts";

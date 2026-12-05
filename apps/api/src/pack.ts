@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { Context, Handler } from "hono";
 import { z } from "zod";
 import type { Decision, Seller, TapeEntry } from "@ix/shared";
-import { QuoteError, buyerPaymentRef, type Paywall } from "@ix/payin";
+import { QuoteError, orderIdOf, type Paywall } from "@ix/payin";
 import { adapterFor, buy, type BuyOptions, type BuyRequest, type BuyResult, type CapTable } from "@ix/payout";
 import {
   Catalogue,
@@ -54,6 +54,8 @@ export interface RouterRuntimeOptions {
   caps: CapTable;
   tape: TapeEntry[];
   onDecision?: DecisionSink;
+  /** Every upstream purchase attempt with its order id (the ledger records COST/LOSS lines from it). */
+  onUpstream?: (orderId: string, seller: Seller, r: BuyResult) => void;
   routerAccount?: string;
   usdcToken?: string;
   env?: Record<string, string | undefined>;
@@ -87,7 +89,15 @@ export function createRouterRuntime(o: RouterRuntimeOptions) {
     catalogue,
     book,
     requestFor: (s) => requestFor(s, ctxFor()),
-    ...(o.buyOptions ? { buy: (s: Seller, req: BuyRequest) => doBuy(s, req, o.buyOptions!) } : {}),
+    ...(o.buyOptions
+      ? {
+          buy: async (s: Seller, req: BuyRequest) => {
+            const r = await doBuy(s, req, o.buyOptions!);
+            notify(o.onUpstream, `probe_${new Date().toISOString().slice(0, 10)}_${s.ens.split(".")[0]}`, s, r);
+            return r;
+          },
+        }
+      : {}),
     paidProbes: flag(env.PAID_PROBES),
     pruneOnchain: flag(env.PRUNE_ONCHAIN),
     ...(o.ensOps && flag(env.ENS_RELIABILITY_WRITES, true)
@@ -186,10 +196,10 @@ const QUOTE_TTL_MS = 120_000;
 /**
  * POST /pack/pretrade. The quote is the three parts' cost plus the margin, in HBAR. The handler buys the parts
  * from three teams in parallel and answers 502 (buyer not charged) if a part cannot be delivered even after
- * one substitution. Buyer leg and upstream legs share one orderId: the buyer's payment-identifier, or else
- * the Hedera transaction id of the buyer's signed payment.
+ * one substitution. Buyer leg and upstream legs share the paywall's order id (the buyer's payment-identifier
+ * when sent), on the tape, in the ledger and in every decision.
  */
-export function packRoute(rt: RouterRuntime, paywall: Paywall, o: Pick<RouterRuntimeOptions, "tape" | "onDecision" | "buyOptions">): Handler {
+export function packRoute(rt: RouterRuntime, paywall: Paywall, o: Pick<RouterRuntimeOptions, "tape" | "onDecision" | "onUpstream" | "buyOptions">): Handler {
   const quotes = new Map<string, { at: number; plan: PlanResult }>();
   const perRequest = new WeakMap<Request, { orderId: string; plan: PlanResult; body: PackBody }>();
 
@@ -217,9 +227,9 @@ export function packRoute(rt: RouterRuntime, paywall: Paywall, o: Pick<RouterRun
     const hit = perRequest.get(c.req.raw);
     if (hit) return hit;
     const body = await readBody(c);
-    const ref = buyerPaymentRef(c.req.header("payment-signature") ?? c.req.header("x-payment"));
-    const paid = Boolean(ref);
-    const orderId = ref?.paymentId ?? ref?.txId ?? `quote_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+    const paid = Boolean(c.req.header("payment-signature") ?? c.req.header("x-payment"));
+    // The paywall assigns the order id after pricing; decisions are re-keyed to it in the handler.
+    const orderId = orderIdOf(c) ?? `quote_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
     // Reuse a recent quote for the same body so the paid retry is priced exactly like the 402.
     const key = JSON.stringify(body);
     const cached = quotes.get(key);
@@ -246,7 +256,10 @@ export function packRoute(rt: RouterRuntime, paywall: Paywall, o: Pick<RouterRun
       return { amount: plan.plan.quote.quote.toString(), asset: "HBAR" };
     },
     handler: async (c) => {
-      const { orderId, plan, body } = await planFor(c);
+      const quoted = await planFor(c);
+      const orderId = orderIdOf(c) ?? quoted.orderId;
+      const plan = withOrderId(quoted.plan, orderId);
+      const body = quoted.body;
       if (!plan.ok) return c.json({ error: plan.reason, orderId }, 409);
       if (!o.buyOptions) return c.json({ error: "upstream purchases not configured", orderId }, 503);
       const p = plan.plan;
@@ -261,7 +274,10 @@ export function packRoute(rt: RouterRuntime, paywall: Paywall, o: Pick<RouterRun
           requestFor: (s) => requestFor(s, ctx),
           buy: (s, req) => rt.doBuy(s, req, o.buyOptions!),
           onDecision: o.onDecision,
-          onAttempt: ({ seller, result }) => tapeBuy(o.tape, orderId, seller, result),
+          onAttempt: ({ seller, result }) => {
+            tapeBuy(o.tape, orderId, seller, result);
+            notify(o.onUpstream, orderId, seller, result);
+          },
         });
         rt.orders.record();
         decisions.push(...r.decisions);
@@ -303,6 +319,7 @@ export function routerFromEnv(o: {
   buyOptions?: BuyOptions;
   caps: CapTable;
   onDecision?: DecisionSink;
+  onUpstream?: RouterRuntimeOptions["onUpstream"];
 }) {
   const env = process.env;
   const account = env.HEDERA_ACCOUNT_ID;
@@ -329,6 +346,7 @@ export function routerFromEnv(o: {
     caps: o.caps,
     tape: o.tape,
     onDecision: o.onDecision,
+    onUpstream: o.onUpstream,
     routerAccount: account,
   });
   const intervalMs = Math.max(1, Number(env.PROBE_INTERVAL_MIN ?? 60)) * 60_000;
@@ -351,6 +369,14 @@ export function routerFromEnv(o: {
       );
     },
   };
+}
+
+function notify(hook: RouterRuntimeOptions["onUpstream"], orderId: string, seller: Seller, r: BuyResult) {
+  try {
+    hook?.(orderId, seller, r);
+  } catch (e) {
+    console.error("router: upstream hook failed", e);
+  }
 }
 
 function tapeBuy(tape: TapeEntry[], orderId: string, seller: Seller, r: BuyResult) {

@@ -36,6 +36,7 @@ async function setup(buyFn: (s: Seller) => BuyResult) {
   let settled = 0;
   const paywall = createPaywall({
     payTo: "0.0.5000",
+    onSettled: (s) => void settledOrders.push(s.orderId),
     facilitators: [
       {
         getSupported: async () => ({
@@ -50,6 +51,8 @@ async function setup(buyFn: (s: Seller) => BuyResult) {
   });
   const tape: TapeEntry[] = [];
   const decisions: Decision[] = [];
+  const upstream: string[] = [];
+  const settledOrders: string[] = [];
   const caps = { HBAR: { perCall: 100_000_000n, perSellerDay: 500_000_000n, daily: 2_000_000_000n } };
   const buyOptions: BuyOptions = { signer: {} as PaymentSigner, caps: new SpendCaps(caps) };
   const rt = createRouterRuntime({
@@ -67,11 +70,12 @@ async function setup(buyFn: (s: Seller) => BuyResult) {
   const app = createApp({
     sellers: () => rt.catalogue.sellers(),
     catalogue: () => catalogueView(rt),
-    pack: (pw) => packRoute(rt, pw, { tape, onDecision: (d) => void decisions.push(d), buyOptions }),
+    pack: (pw) =>
+      packRoute(rt, pw, { tape, onDecision: (d) => void decisions.push(d), onUpstream: (id) => void upstream.push(id), buyOptions }),
     tape: () => tape,
     paywall,
   });
-  return { app, tape, decisions, settledCount: () => settled };
+  return { app, tape, decisions, upstream, settledOrders, settledCount: () => settled };
 }
 
 const delivered = (s: Seller): BuyResult => ({
@@ -103,7 +107,7 @@ async function payAndPost(app: ReturnType<typeof createApp>, body: unknown) {
 }
 
 test("POST /pack/pretrade quotes cost plus margin in HBAR and returns three parts under one orderId", async () => {
-  const { app, tape, decisions, settledCount } = await setup(delivered);
+  const { app, tape, decisions, upstream, settledOrders, settledCount } = await setup(delivered);
   const { required, res } = await payAndPost(app, { pair: "HBAR-USDC" });
   // 0.01 + 0.1 + 0.5 HBAR = 61_000_000 tinybar, plus 5%
   assert.equal(required.accepts[0]!.amount, "64050000");
@@ -117,6 +121,9 @@ test("POST /pack/pretrade quotes cost plus margin in HBAR and returns three part
   assert.ok(tape.every((t) => t.orderId === body.orderId));
   assert.deepEqual(decisions.map((d) => d.type), ["ROUTE", "ROUTE", "ROUTE", "PRICE"]);
   assert.ok(decisions.every((d) => d.orderId === body.orderId));
+  // The buyer leg settles under the same order id as the three upstream legs.
+  assert.deepEqual(settledOrders, [body.orderId]);
+  assert.deepEqual(upstream, [body.orderId, body.orderId, body.orderId]);
 });
 
 test("a part that fails twice leaves the buyer uncharged", async () => {
