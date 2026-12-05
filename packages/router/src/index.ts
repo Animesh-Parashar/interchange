@@ -4,6 +4,18 @@ export { ProbeBook, successRate, type ProbeRecord, type PaidProbe } from "./book
 export { createProber, unpaidCheck, deliverySchema, recordValues, type CheckResult, type ProberOptions, type ProbeRunSummary } from "./probe.ts";
 export { requestFor, swapIntent, type RequestContext } from "./inputs.ts";
 export {
+  categorise,
+  groqClassifier,
+  inputHash,
+  loadCategories,
+  parseVerdict,
+  saveCategories,
+  CategoryVerdict,
+  type CategoryCache,
+  type CategoryInput,
+  type Classifier,
+} from "./categorise.ts";
+export {
   WEIGHTS,
   FRESHNESS_HALF_LIFE_H,
   selectCategory,

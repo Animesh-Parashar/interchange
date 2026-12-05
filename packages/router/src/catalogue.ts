@@ -6,7 +6,7 @@ import { successRate, type ProbeBook, type ProbeRecord } from "./book.ts";
 import { teamOf } from "./team.ts";
 
 export type ListingSource =
-  | { kind: "ens"; resolver: string; readAt: string }
+  | { kind: "ens"; resolver: string; readAt: string; agentContext?: string }
   | { kind: "seed"; reason: string; readAt: string };
 
 export interface CatalogueEntry {
@@ -31,7 +31,7 @@ export interface CatalogueOptions {
   /** Seed listings; their names are the ones looked up on ENS. */
   seed: () => Seller[];
   /** ENS lookup. Without it every entry comes from the seed list. */
-  resolve?: (ensName: string) => Promise<{ seller: Seller; resolver: string } | null>;
+  resolve?: (ensName: string) => Promise<{ seller: Seller; resolver: string; agentContext?: string } | null>;
   /** Extra ENS names to list that are not in the seed. */
   extraNames?: string[];
   categories?: () => Record<string, CategoryVerdictView>;
@@ -73,7 +73,9 @@ export class Catalogue {
         try {
           const r = await resolve(ens);
           if (r) {
-            this.base.set(ens, { listing: r.seller, source: { kind: "ens", resolver: r.resolver, readAt: now } });
+            const source: ListingSource = { kind: "ens", resolver: r.resolver, readAt: now };
+            if (r.agentContext) source.agentContext = r.agentContext;
+            this.base.set(ens, { listing: r.seller, source });
             this.opts.book?.ensure(ens, r.seller.reliability);
           } else if (fallback) {
             this.base.set(ens, { listing: fallback, source: { kind: "seed", reason: "no live subname on ENS", readAt: now } });
