@@ -177,4 +177,6 @@ Work in progress during the hackathon.
 - Live on Sepolia: `interchange.eth` with seller subnames, per-seller resolvers and seller-scoped record permissions.
 - Working on testnet: the HCS ledger. Every settlement and upstream purchase is written to the ledger topic, past payments are backfilled, and `GET /ledger` reconciles the books against the mirror node.
 - Live: HCS-14 identity and a listing in the HOL Registry Broker (protocol x402).
-- In progress: seller selection and probes, the composed pre-trade pack, the board, and the treasury.
+- Working on testnet: the composed pre-trade pack. One buyer payment of 0.767 HBAR bought a price signal (Darwin Desk flow, HBAR), a risk ruling (Naysayer, USDC) and a pool-health report (wader, HBAR) in parallel, under one order id on the tape, the ledger topic and the decision topic.
+- Running: hourly probes of 28 seller subnames, LLM categories, scored selection and the balance-aware margin.
+- In progress: the board and the treasury.
