@@ -48,6 +48,7 @@ export interface OtherTx {
   fee: string;
   movements: Record<string, string>;
   counterparty?: string;
+  note?: string;
 }
 
 export interface Mismatch {
@@ -217,9 +218,15 @@ function checkLine(line: LedgerLine, tx: OnChainTx): { status: LineStatus; detai
 }
 
 /** Why an on-chain transaction with no ledger line is not a trade, or null if it should have had one. */
-export function classifyUnrecorded(account: string, tx: OnChainTx): { kind: string; counterparty?: string } | null {
+export function classifyUnrecorded(account: string, tx: OnChainTx): { kind: string; counterparty?: string; note?: string } | null {
   if (tx.result !== "SUCCESS") return { kind: "failed" };
   if (tx.name === "CONSENSUSSUBMITMESSAGE") return { kind: "hcs-message" };
+  // A contract call we sent that took HBAR and gave back a token: a treasury swap, neither revenue nor cost.
+  const tokensIn = Object.entries(tx.ours).filter(([a, v]) => a !== "HBAR" && v > 0n);
+  if (tx.name === "CONTRACTCALL" && tx.payer === account && (tx.ours.HBAR ?? 0n) < 0n && tokensIn.length) {
+    const got = tokensIn.map(([a, v]) => `${formatAmount(a, v)} ${a === USDC_TESTNET ? "USDC" : a}`).join(", ");
+    return { kind: "swap", note: `swap: ${formatAmount("HBAR", -tx.ours.HBAR!)} HBAR for ${got}; treasury rebalancing, not revenue or cost` };
+  }
   if (tx.name !== "CRYPTOTRANSFER") return { kind: tx.name.toLowerCase() };
   const moved = Object.values(tx.ours).some((v) => v !== 0n);
   if (!moved) return { kind: "no-movement" };
@@ -314,6 +321,7 @@ export function reconcile(input: ReconcileInput): Books {
       fee: tx.payer === account ? tx.fee.toString() : "0",
       movements: Object.fromEntries(Object.entries(tx.ours).map(([a, v]) => [a, v.toString()])),
       ...(c.counterparty ? { counterparty: c.counterparty } : tx.entityId ? { counterparty: tx.entityId } : {}),
+      ...(c.note ? { note: c.note } : {}),
     });
   }
 

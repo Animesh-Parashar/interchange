@@ -82,6 +82,28 @@ test("onChain nets fees out and ignores system accounts", () => {
   assert.equal(classifyUnrecorded(US, txs.get("0.0.9185802-1796493600-000000001")!), null);
 });
 
+test("a contract call that turns our HBAR into a token is listed as a swap, not a trade", () => {
+  const swap: MirrorTx[] = [
+    {
+      transaction_id: `${US}-1796500000-000000001`, consensus_timestamp: "1796500002.000000001", name: "CONTRACTCALL", result: "SUCCESS", charged_tx_fee: 50000000, nonce: 0, entity_id: "0.0.1414040",
+      transfers: [{ account: "0.0.802", amount: 50000000 }, { account: US, amount: -350000000 }, { account: "0.0.1414040", amount: 300000000 }],
+    },
+    {
+      transaction_id: `${US}-1796500000-000000001`, consensus_timestamp: "1796500002.000000002", name: "CRYPTOTRANSFER", result: "SUCCESS", charged_tx_fee: 0, nonce: 1,
+      token_transfers: [{ token_id: "0.0.429274", account: "0.0.11736691", amount: -130000 }, { token_id: "0.0.429274", account: US, amount: 130000 }],
+    },
+  ];
+  const tx = onChain(US, swap).get(`${US}-1796500000-000000001`)!;
+  const c = classifyUnrecorded(US, tx)!;
+  assert.equal(c.kind, "swap");
+  assert.match(c.note!, /3 HBAR for 0\.13 USDC; treasury rebalancing, not revenue or cost/);
+  const books = reconcile({ account: US, topic: "0.0.11748897", transactions: swap, messages: [] });
+  assert.equal(books.other[0]!.kind, "swap");
+  assert.equal(books.mismatches.length, 0);
+  assert.equal(books.summary.costs.HBAR!.amount, "0");
+  assert.equal(books.summary.costs["0.0.429274"]!.amount, "0");
+});
+
 test("reconcile matches lines by tx id and flags every mismatch", () => {
   seq = 0;
   const messages = [...lines.map((l) => msg(l)), msg("not json"), msg(lines[2])];
