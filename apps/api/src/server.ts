@@ -9,6 +9,7 @@ import { ledgerFromEnv, onDecision, useLedger } from "./ledger.ts";
 import { routerFromEnv } from "./pack.ts";
 import { claimDepsFromEnv, claimRoutes } from "./claim.ts";
 import { startTreasury } from "./treasury.ts";
+import { webHandler } from "./web.ts";
 
 const tape: TapeEntry[] = [];
 const list = (v?: string) => (v ?? "").replace(/\s+#.*$/, "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -83,6 +84,7 @@ const app = createApp({
   publicBaseUrl: process.env.PUBLIC_BASE_URL,
   ledger: ledger?.books,
   claim: claimRoutes(claimDepsFromEnv({ onClaimed: (name) => ens?.invalidate(name) })),
+  web: webHandler(),
 });
 const port = Number(process.env.PORT ?? 8787);
 serve({ fetch: app.fetch, port }, () => console.log(`interchange api on :${port}`));

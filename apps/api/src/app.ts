@@ -44,6 +44,8 @@ export interface AppDeps {
   ledger?: () => Promise<unknown>;
   /** Seller claim routes (POST /claim, GET /claim/:ens/typed-data), mounted at /claim. */
   claim?: Hono;
+  /** Static web front end; answers undefined for paths it does not serve. */
+  web?: (c: Context) => Promise<Response | undefined>;
 }
 
 /** Seller price plus a margin (basis points), rounded up, in the seller's own asset. */
@@ -61,13 +63,20 @@ export function createApp(deps: AppDeps) {
     cors({ exposeHeaders: ["PAYMENT-REQUIRED", "PAYMENT-RESPONSE", HEADER_TX, HEADER_PAYER, HEADER_CHARGED] }),
   );
 
-  app.get("/", (c) =>
+  const index = (c: Context) =>
     c.json({
       name: "Interchange",
       about: "x402 broker agent on Hedera; sellers are ENSv2 subnames",
       routes: ["/catalogue", "/buy/:ensName", "/pack/pretrade", "/ledger", "/tape", "/claim", "/claim/:ens/typed-data", "/.well-known/x402"],
-    }),
-  );
+      pages: deps.web ? ["/", "/pay", "/integrate"] : [],
+    });
+  app.get("/api", index);
+  // Browsers get the board; API clients asking for JSON get the index.
+  app.get("/", async (c) => {
+    const accept = c.req.header("accept") ?? "";
+    if (!deps.web || (accept.includes("application/json") && !accept.includes("text/html"))) return index(c);
+    return (await deps.web(c)) ?? index(c);
+  });
   app.get("/health", (c) => c.json({ ok: true, ts: new Date().toISOString() }));
 
   app.get("/catalogue", (c) => {
@@ -126,6 +135,11 @@ export function createApp(deps: AppDeps) {
   });
   if (deps.claim) app.route("/claim", deps.claim);
   else app.post("/claim", todo);
+
+  if (deps.web) {
+    const web = deps.web;
+    app.get("*", async (c, next) => (await web(c)) ?? next());
+  }
 
   return app;
 }
