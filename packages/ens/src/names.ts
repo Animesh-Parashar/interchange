@@ -1,6 +1,7 @@
 // Router-side writes: seller subnames, per-seller resolvers, role grants, reliability records.
 import {
   encodeFunctionData,
+  getAddress,
   type Abi,
   zeroAddress,
   type Address,
@@ -9,11 +10,13 @@ import {
 } from "viem";
 import { ENS_TEXT } from "@ix/shared";
 import { permissionedResolverAbi, userRegistryAbi, verifiableFactoryAbi } from "./abi.ts";
+import { claimRecordCalls } from "./claim.ts";
 import type { EnsReader, EnsWriter } from "./client.ts";
 import { ALL_ROLES, assertLabel, dnsEncode, labelId, resolverSalt, splitName } from "./encoding.ts";
 import {
   isRouterOnlyKey,
   sellerGrantCalls,
+  sellerKeyGrants,
   sellerRecordCalls,
   type RouterOnlyKey,
   type SellerListing,
@@ -190,6 +193,41 @@ export async function grantSellerRoles(w: EnsWriter, label: string, sellerEvm: A
     functionName: "multicall",
     args: [sellerGrantCalls(name, sellerEvm)],
   });
+}
+
+/**
+ * Publish a seller's ENSIP-28 owned account (accounts[296]) and its signed consent
+ * (accounts[296][<addr>]) on its subname, in one router multicall.
+ */
+export async function writeClaimRecords(
+  w: EnsWriter,
+  label: string,
+  account: Address,
+  expiresAt: bigint,
+  signature: Hex,
+): Promise<Hash> {
+  const { name, resolver } = await liveResolver(w, label);
+  return send(w, {
+    address: resolver,
+    abi: permissionedResolverAbi,
+    functionName: "multicall",
+    args: [claimRecordCalls(name, getAddress(account), expiresAt, signature)],
+  });
+}
+
+/** Whether `account` already holds every key-scoped grant a seller receives. */
+export async function hasSellerRoles(r: EnsReader, resolver: Address, account: Address): Promise<boolean> {
+  const held = await Promise.all(
+    sellerKeyGrants(getAddress(account)).map((g) =>
+      r.publicClient.readContract({
+        address: resolver,
+        abi: permissionedResolverAbi,
+        functionName: "hasRoles",
+        args: [g.resource, g.role, account],
+      }),
+    ),
+  );
+  return held.every(Boolean);
 }
 
 /** Write one router-only reliability record (ix.probes, ix.success, ix.last-ok). */

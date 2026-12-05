@@ -118,6 +118,28 @@ export async function readSellerRecords(r: EnsReader, ensName: string): Promise<
   return { resolver: getAddress(resolver), records: { text, data } };
 }
 
+/** Data records (ENSIP-24) by key through the Universal Resolver; unset keys come back as 0x. */
+export async function readDataRecords(r: EnsReader, ensName: string, keys: string[]): Promise<Hex[]> {
+  const node = namehash(ensName);
+  const calls = keys.map((key) =>
+    encodeFunctionData({ abi: permissionedResolverAbi, functionName: "data", args: [node, key] }),
+  );
+  const [result] = await r.publicClient.readContract({
+    address: r.addresses.universalResolver,
+    abi: universalResolverAbi,
+    functionName: "resolve",
+    args: [dnsEncode(ensName), encodeFunctionData({ abi: multicallAbi, functionName: "multicall", args: [calls] })],
+  });
+  const [answers] = decodeAbiParameters([{ type: "bytes[]" }], result);
+  return keys.map((_, i) => {
+    try {
+      return decodeFunctionResult({ abi: permissionedResolverAbi, functionName: "data", data: answers[i] ?? "0x" });
+    } catch {
+      return "0x";
+    }
+  });
+}
+
 /** Map records to the shared Seller shape. Returns null if the listing is incomplete or malformed. */
 export function recordsToSeller(ensName: string, rec: SellerRecords): Seller | null {
   const t = rec.text;
