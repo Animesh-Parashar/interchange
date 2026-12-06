@@ -96,7 +96,7 @@ test("a contract call that turns our HBAR into a token is listed as a swap, not 
   const tx = onChain(US, swap).get(`${US}-1796500000-000000001`)!;
   const c = classifyUnrecorded(US, tx)!;
   assert.equal(c.kind, "swap");
-  assert.match(c.note!, /3 HBAR for 0\.13 USDC; treasury rebalancing, not revenue or cost/);
+  assert.match(c.note!, /3 HBAR for 0\.13 USDC; not revenue or cost/);
   const books = reconcile({ account: US, topic: "0.0.11748897", transactions: swap, messages: [] });
   assert.equal(books.other[0]!.kind, "swap");
   assert.equal(books.mismatches.length, 0);

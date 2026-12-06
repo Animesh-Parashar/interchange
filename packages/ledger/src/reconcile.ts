@@ -221,11 +221,11 @@ function checkLine(line: LedgerLine, tx: OnChainTx): { status: LineStatus; detai
 export function classifyUnrecorded(account: string, tx: OnChainTx): { kind: string; counterparty?: string; note?: string } | null {
   if (tx.result !== "SUCCESS") return { kind: "failed" };
   if (tx.name === "CONSENSUSSUBMITMESSAGE") return { kind: "hcs-message" };
-  // A contract call we sent that took HBAR and gave back a token: a treasury swap, neither revenue nor cost.
+  // A contract call we sent that took HBAR and gave back a token: a swap, neither revenue nor cost.
   const tokensIn = Object.entries(tx.ours).filter(([a, v]) => a !== "HBAR" && v > 0n);
   if (tx.name === "CONTRACTCALL" && tx.payer === account && (tx.ours.HBAR ?? 0n) < 0n && tokensIn.length) {
     const got = tokensIn.map(([a, v]) => `${formatAmount(a, v)} ${a === USDC_TESTNET ? "USDC" : a}`).join(", ");
-    return { kind: "swap", note: `swap: ${formatAmount("HBAR", -tx.ours.HBAR!)} HBAR for ${got}; treasury rebalancing, not revenue or cost` };
+    return { kind: "swap", note: `swap: ${formatAmount("HBAR", -tx.ours.HBAR!)} HBAR for ${got}; not revenue or cost` };
   }
   if (tx.name !== "CRYPTOTRANSFER") return { kind: tx.name.toLowerCase() };
   const moved = Object.values(tx.ours).some((v) => v !== 0n);
