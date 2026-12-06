@@ -92,7 +92,7 @@ header.top .net { display: flex; align-items: center; gap: 8px; font: 500 12px v
 .hstats div:last-child { border-right: none; }
 .hstats .v { font: 500 28px var(--mono); letter-spacing: -0.03em; color: var(--ink); }
 .hstats .k { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-top: 2px; }
-.graph .step-cap { position: absolute; right: 18px; top: 12px; font: 500 12px var(--mono); color: var(--ink); background: var(--panel2); border: 1px solid var(--line2); border-radius: 999px; padding: 4px 12px; transition: border-color 0.3s; }
+.graph .step-cap { position: absolute; left: 18px; top: 38px; font: 500 12px var(--mono); color: var(--ink); background: var(--panel2); border: 1px solid var(--line2); border-radius: 999px; padding: 4px 12px; transition: border-color 0.3s; }
 .graph .step-cap.pay { border-color: var(--blue); color: var(--blue); }
 .graph .step-cap.buy { border-color: var(--accent); color: var(--accent); }
 .graph .step-cap.ok { border-color: var(--good); color: var(--good); }
