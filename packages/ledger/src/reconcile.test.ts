@@ -159,3 +159,10 @@ test("amounts format with the asset's decimals", () => {
   assert.equal(formatAmount("0.0.429274", 20000000n), "20");
   assert.equal(formatAmount("0.0.5449", 7n), "7");
 });
+
+test("a small HBAR payment we send to a node is a query fee, not an unrecorded trade", () => {
+  const base = { txId: "0.0.1-1-1", consensusTimestamp: "1.1", name: "CRYPTOTRANSFER", result: "SUCCESS", payer: "0.0.1", fee: 194_831n };
+  assert.equal(classifyUnrecorded("0.0.1", { ...base, ours: { HBAR: -18n }, others: { "0.0.8": { HBAR: 18n } } })?.kind, "query-fee");
+  // The same shape to an ordinary account is a payment and needs a ledger line.
+  assert.equal(classifyUnrecorded("0.0.1", { ...base, ours: { HBAR: -18n }, others: { "0.0.5000": { HBAR: 18n } } }), null);
+});

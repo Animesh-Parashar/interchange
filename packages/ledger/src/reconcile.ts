@@ -233,6 +233,12 @@ export function classifyUnrecorded(account: string, tx: OnChainTx): { kind: stri
   const counterparties = Object.keys(tx.others);
   const counterparty = counterparties.length === 1 ? counterparties[0] : undefined;
   const outgoing = Object.values(tx.ours).some((v) => v < 0n);
+  // Paying a node for a query (a transaction record or receipt): tiny HBAR to system accounts only.
+  const systemOnly = counterparties.length > 0 && counterparties.every((a) => Number(a.split(".")[2]) < 1000);
+  const onlyHbarOut = Object.entries(tx.ours).every(([a, v]) => (a === "HBAR" ? v <= 0n && -v < 100_000_000n : v === 0n));
+  if (tx.payer === account && outgoing && systemOnly && onlyHbarOut) {
+    return { kind: "query-fee", counterparty, note: "node query payment; network fee, not a trade" };
+  }
   // A payment a third party submitted (an x402 facilitator) or one we sent is a trade and needs a line.
   if (outgoing || tx.payer === account) return null;
   if (counterparty && tx.payer !== counterparty) return null;
