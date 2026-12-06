@@ -6,6 +6,67 @@ Interchange is an autonomous agent with its own Hedera account. A buyer pays it 
 
 Every seller it routes to is listed as an **ENSv2 subname**. The router reads those names at request time, so the routing table is ENS itself: when a seller changes its endpoint or price record, the next payment goes to the new place.
 
+## Evidence
+
+Everything below is on public ledgers. Hedera links go to HashScan (testnet), Sepolia links to Etherscan.
+
+**The agent and its books**
+
+| Claim | Evidence |
+|---|---|
+| Interchange has its own Hedera account that earns and spends | Router account [`0.0.11735107`](https://hashscan.io/testnet/account/0.0.11735107) |
+| Every money movement is on HCS with its transaction id | Ledger topic [`0.0.11748897`](https://hashscan.io/testnet/topic/0.0.11748897) · books rebuilt from the mirror node at [`/ledger`](https://interchange-api-4vid.onrender.com/ledger) (every line matched to its transfer) |
+| Every routing, pricing, prune and swap decision is on HCS with its reason | Decision topic [`0.0.11748899`](https://hashscan.io/testnet/topic/0.0.11748899) |
+| Discoverable through a directory, with an HCS-14 identity | HCS-14 UAID and `did:hedera` plus the HOL Registry Broker listing (protocol x402) in [`data/identity.json`](data/identity.json) |
+
+**Buying from other teams' agents**
+
+Interchange has paid six other teams' live x402 agents from its own account:
+
+| Seller (team) | What we bought | Example payment |
+|---|---|---|
+| Spread | ETH/USD SaucerSwap–Uniswap gap | [0.01 HBAR](https://hashscan.io/testnet/transaction/1796493061.129394924) |
+| Glasshouse | HBAR price brief | [0.01 HBAR](https://hashscan.io/testnet/transaction/1796493071.329421447) |
+| Verdict | HBAR/USD market line | [0.01 HBAR](https://hashscan.io/testnet/transaction/1796493082.193170104) |
+| Darwin Desk | Flow signal | [0.01 HBAR](https://hashscan.io/testnet/transaction/1796495655.779673104) |
+| Naysayer | Risk ruling on a swap intent | [0.01 USDC](https://hashscan.io/testnet/transaction/1796495653.795123104) |
+| wader-agent | Pool-health report | [0.5 HBAR](https://hashscan.io/testnet/transaction/1796495665.909157104) |
+
+**Settle only on delivery**
+
+| Claim | Evidence |
+|---|---|
+| The seller is paid first; the buyer is settled only after it delivered | Single seller: [seller paid](https://hashscan.io/testnet/transaction/1796493367.249472922), then [buyer settled](https://hashscan.io/testnet/transaction/1796493371.273269518) 4 s later |
+| One payment buys three teams' parts | Pre-trade pack: [Naysayer](https://hashscan.io/testnet/transaction/1796495653.795123104), [Darwin Desk](https://hashscan.io/testnet/transaction/1796495655.779673104), [wader](https://hashscan.io/testnet/transaction/1796495665.909157104), then [buyer settled](https://hashscan.io/testnet/transaction/1796495668.315169104) |
+| A seller that fails is substituted and the failure is booked | Decision [#9](https://hashscan.io/testnet/transaction/1796497562.208829466) (substitute after a seller took payment and answered 503) · ledger line [#15](https://hashscan.io/testnet/transaction/1796497560.118491104) (the LOSS) |
+
+**ENS as the routing table**
+
+| Claim | Evidence |
+|---|---|
+| `interchange.eth` registered on ENSv2 Sepolia with its own subname registry | [register](https://sepolia.etherscan.io/tx/0xde7724584e56ecc19f5b5e95a35d058ebb2dd62eba4cb60b7d17b9b35dbef85b) · [registry](https://sepolia.etherscan.io/tx/0xa0e579a70d9ac05dc08b32ce074aac01adfe35119193ac52ed92d11ecb7182c1) · [resolver](https://sepolia.etherscan.io/tx/0x9cfd20b30e738cf5b872f12ac0cb0fa2c37946f4302f250794a2e5f3773f8453) |
+| The router reads the seller from ENS on every request | [`/resolve/naysayer.interchange.eth`](https://interchange-api-4vid.onrender.com/resolve/naysayer.interchange.eth): price, asset (from the ENSIP-31 payment preference) and payTo come from its records |
+| A seller claims its subname with an ENSIP-28 consent signed by its Hedera key | [claim records](https://sepolia.etherscan.io/tx/0x3afcb2f7114716783c4346115c087b0e5a5fb608876ff24ff3bea9167c55ee92) · [scoped role grants](https://sepolia.etherscan.io/tx/0x5780594d7b1807e78bc1208253f02069bb8215f8f8c7bcb1f711d3c6d3866cf7) |
+| A seller may edit its own price… | [setText ix.price, success](https://sepolia.etherscan.io/tx/0x53fb9474fbfca9eafc1ab1b9762790b35b11ad31a44179d47331017c7bc95a09) |
+| …but not its reliability record | [setText ix.success, reverted with EACUnauthorizedAccountRoles](https://sepolia.etherscan.io/tx/0x5328ad61faac76134ad8b88da9c8f3b7dbd95973e264018b0306afe591814639) |
+
+**Treasury**
+
+| Claim | Evidence |
+|---|---|
+| The model proposes a swap, with its reason | Decision [#17](https://hashscan.io/testnet/transaction/1796528428.984169041) (`PENDING 5 HBAR`) |
+| Naysayer is asked first | Naysayer's ruling on its own HCS topic, [`0.0.11727107` #44](https://hashscan.io/testnet/transaction/1796528800.690739104) (advisory denial: it cannot price this pool) |
+| A human approves | Decision [#18](https://hashscan.io/testnet/transaction/1796528809.249914956) (`APPROVED SWAP 5 HBAR`) |
+| The swap executes on SaucerSwap | [5 HBAR → 0.246486 USDC](https://hashscan.io/testnet/transaction/1796528813.989904104) · result in decision [#19](https://hashscan.io/testnet/transaction/1796528821.669856104) |
+
+## Limits and what is arranged
+
+- **Revenue.** Every payment into Interchange so far came from our own test wallet (`0.0.11749423`), which is labelled `own-test` and never counted as revenue. `/ledger` shows outside revenue and arranged revenue separately; any purchase we ask someone to make is labelled `arranged`. When outside payers arrive they appear there, with their transaction ids.
+- **Testnet only.** Hedera testnet and ENS on Sepolia. There is no mainnet deployment.
+- **Pay page.** The browser pay page signs with a pasted testnet key that never leaves the page. Wallet connection is not supported yet.
+- **Treasury.** The USDC float that triggered the one swap is an operator setting (`TREASURY_USDC_FLOAT`), not measured demand; the model chose the size and timing within the caps, and a human approved it. Naysayer's "cannot price this pool" denial is treated as advisory because SaucerSwap's quoter is not associated with Circle's testnet USDC; every other denial blocks.
+- **Sellers.** Seller reliability comes from our own probes. Outages are reported only as measured probe results.
+
 ## How a request flows
 
 ```
@@ -229,13 +290,4 @@ pnpm test
 
 ## Status
 
-Work in progress during the hackathon.
-
-- Working on testnet: paid `GET /buy/:ensName`. The buyer pays Interchange over x402, Interchange resolves the seller from its ENS subname, pays the seller from its own Hedera account, and settles the buyer only after the seller delivered.
-- Live on Sepolia: `interchange.eth` with seller subnames, per-seller resolvers and seller-scoped record permissions.
-- Working on testnet: the HCS ledger. Every settlement and upstream purchase is written to the ledger topic, past payments are backfilled, and `GET /ledger` reconciles the books against the mirror node.
-- Live: HCS-14 identity and a listing in the HOL Registry Broker (protocol x402).
-- Working on testnet: the composed pre-trade pack. One buyer payment of 0.767 HBAR bought a price signal (Darwin Desk flow, HBAR), a risk ruling (Naysayer, USDC) and a pool-health report (wader, HBAR) in parallel, under one order id on the tape, the ledger topic and the decision topic.
-- Running: hourly probes of 28 seller subnames, LLM categories, scored selection and the balance-aware margin.
-- Running on testnet: treasury cycles (LLM decision, bought price signal, decisions on HCS). No swap so far: on real demand the model holds, because USDC already covers the next 50 packs.
-- In progress: the board.
+Built during the hackathon and live on Hedera testnet and ENS Sepolia: paid `/buy` and the composed pre-trade pack, sellers resolved from ENS on every request with seller claims and scoped record permissions, books and decisions on HCS reconciled against the mirror node, hourly probes with LLM categories, the treasury with human approval, the HCS-14 identity and directory listing, and the public board, pay page and integrator page at https://interchange-api-4vid.onrender.com.
