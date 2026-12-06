@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { LedgerLine } from "@ix/shared";
 import type { MirrorTx, TopicMessage } from "./mirror.ts";
 import { costLine, lossLine, revenueLine } from "./lines.ts";
-import { classifyUnrecorded, formatAmount, onChain, reconcile } from "./reconcile.ts";
+import { classifyUnrecorded, formatAmount, ledgerView, onChain, reconcile } from "./reconcile.ts";
 
 const US = "0.0.11735107";
 const FAC = "0.0.7162784";
@@ -166,4 +166,20 @@ test("a small HBAR payment we send to a node is a query fee, not an unrecorded t
   assert.equal(classifyUnrecorded("0.0.1", { ...base, ours: { HBAR: -18n }, others: {} })?.kind, "query-fee");
   // The same shape to an ordinary account is a payment and needs a ledger line.
   assert.equal(classifyUnrecorded("0.0.1", { ...base, ours: { HBAR: -18n }, others: { "0.0.5000": { HBAR: 18n } } }), null);
+});
+
+test("an outside line from a payer now listed as own-test counts as own-test and keeps its HCS label", () => {
+  seq = 0;
+  const messages = lines.slice(0, 4).map((l) => msg(l));
+  const relabel = (payer: string): "own-test" | "outside" => (payer === "0.0.5555" ? "own-test" : "outside");
+  const books = reconcile({ account: US, topic: "0.0.11748897", transactions: rows, messages, now: new Date("2026-12-06T00:00:00Z"), relabel });
+  assert.equal(books.summary.revenueOutside.HBAR!.amount, "0");
+  assert.equal(books.summary.ownTestVolume.HBAR!.amount, String(1050000 + 2100000));
+  const view = ledgerView(books).lines.find((l) => l.counterparty === "0.0.5555")!;
+  assert.equal(view.label, "own-test");
+  assert.equal(view.hcsLabel, "outside");
+  assert.equal(view.counts, false);
+  // Never the other way: an own-test line stays own-test even if the payer is not listed.
+  const none = reconcile({ account: US, topic: "0.0.11748897", transactions: rows, messages, now: new Date("2026-12-06T00:00:00Z"), relabel: () => "outside" });
+  assert.equal(none.summary.ownTestVolume.HBAR!.amount, "1050000");
 });

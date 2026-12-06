@@ -105,7 +105,17 @@ export function createLedgerWiring(o: LedgerWiringOptions): LedgerWiring {
             o.mirror.accountTransactions(o.account),
             o.mirror.topicMessages(o.ledgerTopic),
           ]);
-          return ledgerView(reconcile({ account: o.account, topic: o.ledgerTopic, transactions, messages, network: o.network }));
+          await o.labeller.ready();
+          return ledgerView(
+            reconcile({
+              account: o.account,
+              topic: o.ledgerTopic,
+              transactions,
+              messages,
+              network: o.network,
+              relabel: (payer) => o.labeller.labelFor(payer),
+            }),
+          );
         })();
         cache = { at: Date.now(), view };
         view.catch(() => (cache = null));

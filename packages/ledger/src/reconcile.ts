@@ -22,6 +22,8 @@ export interface ReconciledLine {
   consensusTimestamp?: string;
   hashscan: string;
   hcs: { sequenceNumber: number; consensusTimestamp: string; hashscan: string };
+  /** Set when the configured payer lists corrected an `outside` label written on HCS. */
+  hcsLabel?: PayerLabel;
 }
 
 export interface OnChainTx {
@@ -99,6 +101,11 @@ export interface ReconcileInput {
   now?: Date;
   /** Lines younger than this with no transfer yet are pending, not missing. Default 3 min. */
   pendingMs?: number;
+  /**
+   * Current payer labels (OWN_TEST_ACCOUNTS / ARRANGED_ACCOUNTS). A REV or REFUND line written as `outside` whose
+   * payer is now listed as own-test or arranged is counted under that label. Corrections never move money into outside.
+   */
+  relabel?: (payer: string) => PayerLabel;
 }
 
 /** System accounts (nodes, fee collection, staking rewards): their credits are network fees, not counterparties. 0.0.2 is the treasury. */
@@ -332,6 +339,16 @@ export function reconcile(input: ReconcileInput): Books {
     });
   }
 
+  if (input.relabel) {
+    for (const l of lines) {
+      if ((l.line.type !== "REV" && l.line.type !== "REFUND") || l.line.label !== "outside") continue;
+      const now = input.relabel(l.line.counterparty);
+      if (now === "outside") continue;
+      l.hcsLabel = l.line.label;
+      l.line = { ...l.line, label: now };
+    }
+  }
+
   // Totals from lines confirmed on chain. A LOSS supersedes the COST line for the same transfer.
   const matched = lines.filter((l) => l.status === "matched");
   const lossTx = new Set(matched.filter((l) => l.line.type === "LOSS").map((l) => txIdToMirror(l.line.txId)));
@@ -404,6 +421,8 @@ export interface LedgerViewLine {
   seq: number;
   type: LedgerLine["type"];
   label: PayerLabel;
+  /** The label written on HCS, when the payer lists corrected it. */
+  hcsLabel?: PayerLabel;
   counts: boolean;
   orderId: string;
   counterparty: string;
@@ -429,11 +448,13 @@ export function ledgerView(b: Books): LedgerView {
       "Own-test payments are shown as volume and never counted as revenue. A LOSS replaces the COST of the same transfer.",
       "Fees are network fees paid by the router's account (x402 transfers are paid by the facilitator). Net = revenue (outside + arranged) - costs - losses - refunds - fees, per asset.",
       "'other' lists on-chain transactions that are not trades: account setup, topics, token association, swaps and transfers in.",
+      "Labels follow the current payer lists: a line written as outside whose payer is listed as own-test or arranged is counted under that label and shows hcsLabel. Nothing is ever relabelled into outside.",
     ],
     lines: b.lines.map((l) => ({
       seq: l.hcs.sequenceNumber,
       type: l.line.type,
       label: l.line.label,
+      ...(l.hcsLabel ? { hcsLabel: l.hcsLabel } : {}),
       counts: l.status === "matched" && !(l.line.type === "REV" && l.line.label === "own-test"),
       orderId: l.line.orderId,
       counterparty: l.line.counterparty,
