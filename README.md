@@ -142,23 +142,23 @@ pnpm ledger:identity --register   # list the router in the HOL Registry Broker (
 
 ## Treasury
 
-Some sellers charge USDC (`0.0.429274`) while most revenue arrives in HBAR. The treasury (`packages/treasury`) decides each cycle whether to swap HBAR to USDC on SaucerSwap V2. An LLM makes the decision and code enforces the limits.
+Some sellers charge USDC (`0.0.429274`) while most revenue arrives in HBAR. The treasury (`packages/treasury`) decides each cycle whether to swap HBAR to USDC on SaucerSwap V2. An LLM proposes, code bounds the proposal, Naysayer gives a second opinion, and **a human approves every swap**.
 
-1. **Observe.** It reads the HBAR and USDC balances. USDC demand per order comes from the tape, or from the catalogue's USDC-priced pack parts when the tape is empty. It also computes runway in orders for each asset, reads Chainlink HBAR/USD on Hedera (proxy `0x59bC…2B4a`) and the network exchange rate, and gets a pool quote by simulating the exact swap from our own account. It **buys one HBAR/USD price over x402** from a cheap price-signal seller in the catalogue.
-2. **Decide.** Groq (`GROQ_MODEL`) receives those facts and the policy: keep USDC for `TREASURY_USDC_ORDERS` orders, the swap caps, and the largest allowed pool gap and bought-price gap to Chainlink. It must answer exactly `{"action":"SWAP"|"HOLD","hbarIn":n,"reason":"…"}`. Any other answer is rejected and the cycle holds.
-3. **Bound, in code.** Code cuts the size to `TREASURY_MAX_SWAP_HBAR` (default 5) and to what is left of `TREASURY_DAILY_HBAR` (15), and keeps `TREASURY_HBAR_RESERVE`. It holds when the pool pays more than `TREASURY_MAX_POOL_GAP_BPS` under Chainlink or when the bought price disagrees with Chainlink. Asset ids, router and pool are fixed in code. The minimum output is the higher of the Chainlink floor and the fresh pool quote, each less `TREASURY_SLIPPAGE_BPS`. Above `TREASURY_APPROVAL_HBAR` (3) the swap is written as PENDING and runs only after `pnpm treasury:approve <id>`.
-4. **Ask Naysayer.** Before any swap, the treasury pays `naysayer.interchange.eth` 0.01 USDC for a ruling on the exact intent. It swaps only on GRANTED, and only if the ruling's intent hash matches its own intent.
-5. **Act and record.** The decision goes to the HCS decision topic (type `SWAP`) with the facts, the model's answer, the code's changes and the Naysayer ruling (its HCS sequence number). It is written before the swap is sent, and the result is written after. The swap is `exactInput` on the V2 router (`0.0.1414040`) through the WHBAR/USDC 0.15% pool (`0.0.11736691`). Price-signal and ruling purchases are COST lines. The swap is listed under `other` in `/ledger` as `swap` and is not counted as revenue or cost.
+1. **Observe.** The cycle reads the HBAR and USDC balances. It works out the USDC one pre-trade pack spends on USDC-priced sellers: preferred sellers such as Naysayer, otherwise the cheapest USDC listing in each pack category, or the tape's average once orders have run. The target is the USDC for the next `TREASURY_USDC_ORDERS` packs (default 50). It also reads Chainlink HBAR/USD on Hedera (proxy `0x59bC…2B4a`) and the network rate, gets a pool quote by simulating the exact swap from our own account, and **buys one HBAR/USD price over x402** from a cheap price-signal seller.
+2. **Decide.** Groq (`GROQ_MODEL`) receives those facts (target, shortfall, runway, prices, pool gap) and the policy. It must answer exactly `{"action":"SWAP"|"HOLD","hbarIn":n,"reason":"…"}`. Any other answer is rejected and the cycle holds.
+3. **Bound, in code.** The size is cut to `TREASURY_MAX_SWAP_HBAR` (5) and to what is left of `TREASURY_DAILY_HBAR` (15), and `TREASURY_HBAR_RESERVE` is kept. The cycle holds when the pool pays more than `TREASURY_MAX_POOL_GAP_BPS` under Chainlink (600 on testnet, where the only pools are thin; 300 otherwise) or when the bought price disagrees with Chainlink. The minimum output is the fresh pool quote less `TREASURY_SLIPPAGE_BPS`, so an approved swap can fill. Asset ids, router and pool are fixed in code.
+4. **Naysayer.** The cycle pays `naysayer.interchange.eth` 0.01 USDC for a ruling on the exact intent. With the intent it sends a slippage mandate (`TREASURY_NAYSAYER_SLIPPAGE_BPS`, default pool gap plus slippage) that Naysayer checks the minimum against. A denial vetoes the swap, with one exception, which is configurable. Naysayer prices the pool with SaucerSwap's QuoterV2 (`0.0.1390002`). That contract is not associated with `0.0.429274`, so it can never quote this pool, and Naysayer answers `POOL_DRIFT: no pool quote available` for every such swap. That denial is recorded on the proposal as **advisory** (ruling id and HCS sequence number) and does not block. `TREASURY_NAYSAYER_ADVISORY_CODES` lists the advisory denials: `POOL_DRIFT_NO_QUOTE` by default, a check name for others, empty to make every denial block. Any other failing check, a critic denial for its own reason, a ruling for a different intent hash, or no ruling at all blocks the swap.
+5. **Propose.** A swap that passes is written to the HCS decision topic as `PENDING` with the facts, the model's answer, the ruling and the expected USDC out. It runs only after `pnpm treasury:approve <id>`. The approval checks the caps again, takes a fresh pool quote, builds a new intent and asks Naysayer again. It writes `APPROVED SWAP` to HCS before sending `exactInput` to the V2 router (`0.0.1414040`) through the WHBAR/USDC 0.15% pool (`0.0.11736691`), and writes the result after.
+
+Every price signal and ruling the treasury buys is a COST line on the ledger under the cycle's id (`treasury_…`). The swap appears under `other` in `/ledger` as `swap` and counts as neither revenue nor cost.
 
 ```
-pnpm treasury:run --once             # dry run: pays nothing, writes nothing, shows what it would do
-pnpm treasury:run --once --execute   # one real cycle
-pnpm treasury:approve <id>           # run a PENDING swap (caps, quote and Naysayer are checked again)
+pnpm treasury:run --once             # dry run: pays nothing, writes nothing, shows what it would propose
+pnpm treasury:run --once --execute   # one real cycle: buys a price, may pay for a ruling and propose a swap
+pnpm treasury:approve <id>           # a human approves a PENDING swap; it executes after the checks above
 ```
 
-In the API process the cycle runs every `TREASURY_INTERVAL_MIN` (60) when `TREASURY_ENABLED=on`. It is off by default.
-
-On testnet the treasury has decided HOLD so far (decisions on topic `0.0.11748899`). USDC covers the policy, and the thin pool pays about 4–5% under Chainlink. Naysayer cannot grant any HBAR→`0.0.429274` swap today: SaucerSwap's QuoterV2 (`0.0.1390002`) is not associated with that token, so it cannot price the 0.15% pool, and Naysayer denies any swap it cannot price (`POOL_DRIFT`). The pack's swap intent now passes Naysayer's slippage check because its minimum comes from Chainlink rather than the network rate.
+In the API process the cycle runs every `TREASURY_INTERVAL_MIN` (60) when `TREASURY_ENABLED=on`. It is off by default and never swaps without an approval.
 
 ## Web
 
@@ -209,7 +209,7 @@ packages/payout   x402 buyer side with spend caps
 packages/router   catalogue, probes, selection, pricing
 packages/ledger   HCS writer, mirror-node reconciler, identity
 packages/ens      ENSv2 names, records, roles
-packages/treasury LLM-decided HBAR -> USDC swaps with caps, approval and a Naysayer ruling
+packages/treasury LLM-proposed HBAR -> USDC swaps with caps, a Naysayer ruling and human approval
 apps/api          HTTP server
 apps/web          board, pay, integrator and seller pages
 ```
