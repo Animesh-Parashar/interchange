@@ -12,7 +12,7 @@ import type { Decider, DecideResult, Facts, ModelDecision } from "./decide.ts";
 import { minOutFor, sizeSwap, tinybarToHbar, type MinOut, type Sized } from "./guard.ts";
 import { askNaysayer, type Ruling, type SwapIntent } from "./naysayer.ts";
 import { buySignal, demand, runway, type BoughtSignal, type Demand } from "./observe.ts";
-import type { Policy } from "./policy.ts";
+import { usdcTarget, type Policy } from "./policy.ts";
 import { dayOf, swappedOn, type PendingSwap, type TreasuryStore } from "./store.ts";
 
 export interface Recorded {
@@ -121,7 +121,7 @@ async function observe(d: CycleDeps, id: string, execute: boolean): Promise<Obse
   const usdcBal = balances.tokens[usdc] ?? 0n;
   const swapped = swappedOn(d.store.load(), dayOf(now));
   const targetPacks = Math.max(p.usdcOrders, dem.expectedOrders);
-  const target = dem.usdcPerOrder * BigInt(targetPacks);
+  const { target, basis: targetBasis } = usdcTarget(dem.usdcPerOrder, targetPacks, p.usdcFloat);
   const facts: Facts = {
     balances: { hbar: tinybarToHbar(balances.hbar), usdc: usdcNum(usdcBal) },
     demand: {
@@ -133,6 +133,8 @@ async function observe(d: CycleDeps, id: string, execute: boolean): Promise<Obse
       pendingUsdc: usdcNum(dem.pendingUsdc),
       targetPacks,
       targetUsdc: usdcNum(target),
+      operatorFloatUsdc: p.usdcFloat,
+      targetBasis,
       shortfallUsdc: usdcNum(target > usdcBal ? target - usdcBal : 0n),
       usdcSellers: dem.usdcParts.map((u) => `${u.ens} ${fmtUsdc(BigInt(u.price))} USDC (${u.category})`),
     },
@@ -171,7 +173,7 @@ function factsLine(f: Facts): string {
   const px = f.hbarUsd;
   return [
     `bal ${f.balances.hbar.toFixed(2)} HBAR / ${f.balances.usdc} USDC`,
-    `USDC need ${f.demand.usdcPerOrder}/pack x ${f.demand.targetPacks} packs = ${f.demand.targetUsdc}, short ${f.demand.shortfallUsdc} (${f.demand.basis})`,
+    `USDC target ${f.demand.targetUsdc} (${f.demand.targetBasis}; ${f.demand.usdcPerOrder}/pack x ${f.demand.targetPacks} packs, operator float ${f.demand.operatorFloatUsdc}), short ${f.demand.shortfallUsdc} (${f.demand.basis})`,
     `runway ${f.runwayOrders.usdc ?? "-"} USDC / ${f.runwayOrders.hbar ?? "-"} HBAR orders`,
     `HBAR/USD chainlink ${px.chainlink?.price ?? "-"} net ${px.networkRate?.toFixed(6) ?? "-"} bought ${px.bought ? `${px.bought.price} (${px.bought.seller.split(".")[0]})` : "-"}`,
     `pool ${f.pool.usdcPerHbar1?.toFixed(6) ?? "-"} (${f.pool.gapToOracleBps ?? "-"} bps)`,

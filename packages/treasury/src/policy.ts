@@ -3,6 +3,8 @@
 export interface Policy {
   /** Keep enough USDC (0.0.429274) for this many packs. */
   usdcOrders: number;
+  /** Minimum USDC the operator wants on hand, whatever the pack demand (a human policy choice; 0 = none). */
+  usdcFloat: number;
   /** Orders expected per day when the tape has seen fewer. */
   expectedOrders: number;
   /** Most HBAR in for one swap. */
@@ -55,6 +57,7 @@ export function policyFromEnv(env: Record<string, string | undefined> = process.
   const slippageBps = Math.min(num(env, "TREASURY_SLIPPAGE_BPS", 50), 100);
   return {
     usdcOrders: num(env, "TREASURY_USDC_ORDERS", 50, 1),
+    usdcFloat: num(env, "TREASURY_USDC_FLOAT", 0, 0),
     expectedOrders: num(env, "TREASURY_EXPECTED_ORDERS", 20, 0),
     maxSwapHbar: num(env, "TREASURY_MAX_SWAP_HBAR", 5),
     dailyHbar: num(env, "TREASURY_DAILY_HBAR", 15),
@@ -69,4 +72,11 @@ export function policyFromEnv(env: Record<string, string | undefined> = process.
     intervalMin: num(env, "TREASURY_INTERVAL_MIN", 60, 1),
     enabled: flag(env.TREASURY_ENABLED),
   };
+}
+
+/** USDC target in base units: the larger of the next packs' USDC demand and the operator's float. */
+export function usdcTarget(usdcPerOrder: bigint, packs: number, floatUsdc: number): { target: bigint; basis: "pack demand" | "operator float" } {
+  const demand = usdcPerOrder * BigInt(packs);
+  const float = BigInt(Math.round(Math.max(floatUsdc, 0) * 1e6));
+  return float > demand ? { target: float, basis: "operator float" } : { target: demand, basis: "pack demand" };
 }

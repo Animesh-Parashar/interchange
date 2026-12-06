@@ -42,8 +42,12 @@ export interface Facts {
     pendingUsdc: number;
     /** Packs the USDC on hand should cover: the larger of keepUsdcForPacks and the expected orders. */
     targetPacks: number;
-    /** USDC for the next targetPacks packs: targetPacks times the USDC one pack spends. */
+    /** The larger of the USDC for the next targetPacks packs and the operator's float. */
     targetUsdc: number;
+    /** Minimum USDC the human operator wants on hand (policy, not demand). */
+    operatorFloatUsdc: number;
+    /** Which of the two set targetUsdc. */
+    targetBasis: "pack demand" | "operator float";
     /** How much USDC is missing to reach the target (0 when covered). */
     shortfallUsdc: number;
     usdcSellers: string[];
@@ -74,6 +78,7 @@ export type Decider = (facts: Facts, policy: Policy) => Promise<DecideResult>;
 export function policyForModel(p: Policy) {
   return {
     keepUsdcForPacks: p.usdcOrders,
+    operatorUsdcFloat: p.usdcFloat,
     maxSwapHbar: p.maxSwapHbar,
     dailyCapHbar: p.dailyHbar,
     everySwapNeedsHumanApproval: true,
@@ -86,7 +91,7 @@ export function policyForModel(p: Policy) {
 export const SYSTEM = `You run the treasury of Interchange, an agent that buys data from other agents on Hedera.
 Most revenue arrives in HBAR, but some sellers charge USDC (token 0.0.429274). You decide whether to swap HBAR to USDC on SaucerSwap now.
 Rules of thumb:
-- demand.usdcPerOrder is the USDC one pre-trade pack spends on USDC-priced sellers (such as Naysayer, which packs prefer); demand.targetUsdc is the USDC for the next demand.targetPacks packs and demand.shortfallUsdc what is missing.
+- demand.usdcPerOrder is the USDC one pre-trade pack spends on USDC-priced sellers (such as Naysayer, which packs prefer); demand.targetUsdc is the larger of the USDC for the next demand.targetPacks packs and the operator's USDC float (a policy the human operator set; demand.targetBasis says which applies), and demand.shortfallUsdc is what is missing. Say in the reason which one drives the target.
 - Swap when shortfallUsdc > 0, sized to close it (convert at the pool price), rounded to a sensible amount, at most maxSwapHbar and within the daily cap left.
 - Hold when USDC already covers the policy, when HBAR above the reserve is short, when the pool pays more than maxPoolGapToOracleBps under the Chainlink price, when the bought price disagrees with Chainlink by more than maxBoughtPriceGapToOracleBps, or when prices are missing.
 - Prefer a smaller swap to a larger one when the pool is thin.
