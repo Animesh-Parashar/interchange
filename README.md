@@ -281,11 +281,18 @@ Built with TypeScript on Node 22, `@x402/*`, `@hashgraph/sdk` and viem.
 ## Run locally
 
 ```
-cp .env.example .env    # Hedera testnet ECDSA account, Sepolia key, LLM key
 pnpm install
-pnpm setup:topics       # creates the two HCS topics for your account
-pnpm dev                # http://localhost:8787/catalogue
+pnpm --filter @ix/web build   # the board, pay and integrator pages
+pnpm dev                      # http://localhost:8787
 pnpm test
+```
+
+With no `.env` the server starts read-only: the board, `/catalogue` and `/resolve` work, and paid routes answer 503 until an account is configured. To run the full agent:
+
+```
+cp .env.example .env    # Hedera testnet ECDSA account and key, Sepolia RPC and key, Groq key
+pnpm setup:topics       # creates the ledger and decision HCS topics for your account
+pnpm dev
 ```
 
 ## Status

@@ -1,3 +1,4 @@
+import "./env.ts";
 import { serve } from "@hono/node-server";
 import { createApp, loadSeed } from "./app.ts";
 import { createPaywall, type HederaNetwork } from "@ix/payin";
