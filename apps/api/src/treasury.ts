@@ -12,6 +12,7 @@ import {
   fileStore,
   groqDecider,
   mirrorChain,
+  naysayerAdapter,
   policyFromEnv,
   runCycle,
   sdkSwapExecutor,
@@ -66,7 +67,13 @@ export async function treasuryFromEnv(o: TreasuryWiringOptions): Promise<{ deps:
     tape: o.tape,
     packPrefer: (env.PACK_PREFER ?? "").split(",").map((s) => s.trim()).filter(Boolean),
     naysayerEns: env.TREASURY_NAYSAYER ?? `naysayer.${env.ENS_PARENT_NAME ?? "interchange.eth"}`,
-    ...(buyOptions ? { buy: (s: Seller, req: Parameters<typeof buy>[1]) => buy(s, req, { ...buyOptions, confirm: true }) } : {}),
+    // Wait long enough for every payment to settle or fail, so each one ends up as a COST (or LOSS) line.
+    ...(buyOptions
+      ? {
+          buy: (s: Seller, req: Parameters<typeof buy>[1]) =>
+            buy(s, req, { ...buyOptions, confirm: true, mirrorWait: { timeoutMs: 45_000, intervalMs: 2_000 }, adapters: { ...buyOptions.adapters, naysayer: naysayerAdapter } }),
+        }
+      : {}),
     onPurchase: o.onUpstream,
     ...(recorder
       ? {
@@ -90,7 +97,7 @@ export function describeReport(r: CycleReport): string {
   return `${r.id} [${r.mode}] ${r.summary}${seqs ? ` | decisions: ${seqs}` : ""}`;
 }
 
-/** Hourly cycles (TREASURY_INTERVAL_MIN) when TREASURY_ENABLED is on; they act, they are not dry runs. */
+/** Hourly cycles (TREASURY_INTERVAL_MIN) when TREASURY_ENABLED is on. They pay for inputs and propose; swaps wait for approval. */
 export function startTreasury(o: TreasuryWiringOptions): void {
   const env = o.env ?? process.env;
   const policy = policyFromEnv(env);
@@ -118,7 +125,7 @@ export function startTreasury(o: TreasuryWiringOptions): void {
   };
   setTimeout(() => void tick(), 60_000).unref();
   setInterval(() => void tick(), policy.intervalMin * 60_000).unref();
-  console.log(`treasury: every ${policy.intervalMin} min, at most ${policy.maxSwapHbar} HBAR per swap and ${policy.dailyHbar} per day, approval above ${policy.approvalHbar}`);
+  console.log(`treasury: every ${policy.intervalMin} min, at most ${policy.maxSwapHbar} HBAR per swap and ${policy.dailyHbar} per day; every swap waits for pnpm treasury:approve`);
 }
 
 export { approvePending, runCycle };

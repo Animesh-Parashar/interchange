@@ -1,5 +1,5 @@
-// Code-side limits on the model's choice: per-swap and daily caps, the HBAR reserve, human approval
-// above a threshold, oracle and bought-price agreement, and the minimum output from a fresh pool quote.
+// Code-side limits on the model's choice: per-swap and daily caps, the HBAR reserve, oracle and
+// bought-price agreement, the pool-gap limit and the minimum output from a fresh pool quote.
 import { minUsdcOut } from "@ix/router";
 import type { ModelDecision } from "./decide.ts";
 import type { Policy } from "./policy.ts";
@@ -8,21 +8,18 @@ export const TINYBAR = 100_000_000n;
 export const hbarToTinybar = (hbar: number) => BigInt(Math.round(hbar * 1e8));
 export const tinybarToHbar = (t: bigint) => Number(t) / 1e8;
 
-export type Sized =
-  | { action: "HOLD"; reason: string; notes: string[] }
-  | { action: "SWAP" | "PENDING"; amountIn: bigint; notes: string[] };
+/** SWAP here means "may be proposed": every swap still waits for a human approval. */
+export type Sized = { action: "HOLD"; reason: string; notes: string[] } | { action: "SWAP"; amountIn: bigint; notes: string[] };
 
 export interface SizeInput {
   decision: ModelDecision;
   policy: Policy;
   /** tinybar */
   hbarBalance: bigint;
-  /** tinybar already swapped (or approved and pending) today */
+  /** tinybar already swapped today */
   swappedToday: bigint;
   oraclePrice: number | null;
   signalPrice: number | null;
-  /** Set when a human approved this exact swap: the approval threshold no longer applies. */
-  approved?: boolean;
 }
 
 const bps = (a: number, b: number) => Math.round((Math.abs(a - b) / b) * 10_000);
@@ -48,46 +45,40 @@ export function sizeSwap(i: SizeInput): Sized {
   if (amount <= 0n) return hold("nothing to swap after caps");
   const spendable = i.hbarBalance - hbarToTinybar(i.policy.hbarReserve);
   if (amount > spendable) return hold(`swap of ${tinybarToHbar(amount)} HBAR would dip into the ${i.policy.hbarReserve} HBAR reserve`);
-  if (!i.oraclePrice) return hold("no Chainlink HBAR/USD price; minimum output cannot be set");
+  if (!i.oraclePrice) return hold("no Chainlink HBAR/USD price to check the pool against");
   if (i.signalPrice && bps(i.signalPrice, i.oraclePrice) > i.policy.maxSignalGapBps) {
     return hold(`bought price ${i.signalPrice} is ${bps(i.signalPrice, i.oraclePrice)} bps from Chainlink ${i.oraclePrice}`);
-  }
-  if (!i.approved && amount > hbarToTinybar(i.policy.approvalHbar)) {
-    notes.push(`above the ${i.policy.approvalHbar} HBAR approval threshold`);
-    return { action: "PENDING", amountIn: amount, notes };
   }
   return { action: "SWAP", amountIn: amount, notes };
 }
 
 export interface MinOut {
   ok: boolean;
-  /** USDC units the swap must return or revert. */
+  /** USDC units the swap must return or revert: the fresh pool quote less slippage. */
   minOut: bigint;
+  /** The pool quote itself: the expected output. */
+  poolOut: bigint;
   /** Oracle-implied output with no slippage. */
   implied: bigint;
-  /** Oracle floor: implied less slippage. */
-  floor: bigint;
-  /** Pool quote less slippage. */
-  poolMin: bigint;
   /** Pool quote vs oracle-implied, negative when the pool pays less. */
   gapBps: number;
+  /** Our minimum vs oracle-implied, in bps under it (what Naysayer's slippage check sees). */
+  minUnderOracleBps: number;
   reason?: string;
 }
 
 /**
- * Minimum output: the higher of the oracle floor and the fresh pool quote less slippage. Refused when the
- * pool pays more than `maxPoolGapBps` under the oracle, or cannot return the minimum at all.
+ * Minimum output from the fresh simulated pool quote less slippage, so a swap that is approved can fill.
+ * Refused when the pool pays more than `maxPoolGapBps` under the oracle.
  */
 export function minOutFor(o: { amountIn: bigint; oraclePrice: number; poolOut: bigint; slippageBps: number; maxPoolGapBps: number }): MinOut {
   const implied = BigInt(minUsdcOut(o.oraclePrice, 0, o.amountIn));
-  const floor = BigInt(minUsdcOut(o.oraclePrice, o.slippageBps, o.amountIn));
-  const poolMin = (o.poolOut * BigInt(10_000 - Math.round(o.slippageBps))) / 10_000n;
-  const minOut = floor > poolMin ? floor : poolMin;
-  const gapBps = implied > 0n ? Number(((o.poolOut - implied) * 10_000n) / implied) : 0;
-  const base = { minOut, implied, floor, poolMin, gapBps };
-  if (-gapBps > o.maxPoolGapBps) {
-    return { ...base, ok: false, reason: `pool pays ${-gapBps} bps under the oracle (max ${o.maxPoolGapBps})` };
+  const minOut = (o.poolOut * BigInt(10_000 - Math.round(o.slippageBps))) / 10_000n;
+  const gap = (v: bigint) => (implied > 0n ? Number(((v - implied) * 10_000n) / implied) : 0);
+  const base = { minOut, poolOut: o.poolOut, implied, gapBps: gap(o.poolOut), minUnderOracleBps: -gap(minOut) };
+  if (minOut <= 0n) return { ...base, ok: false, reason: "pool quote is zero" };
+  if (-base.gapBps > o.maxPoolGapBps) {
+    return { ...base, ok: false, reason: `pool pays ${-base.gapBps} bps under the oracle (max ${o.maxPoolGapBps})` };
   }
-  if (o.poolOut < minOut) return { ...base, ok: false, reason: `pool quote ${o.poolOut} is under the minimum ${minOut}` };
   return { ...base, ok: true };
 }

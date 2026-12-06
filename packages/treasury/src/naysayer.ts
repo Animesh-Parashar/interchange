@@ -1,9 +1,11 @@
 // A second opinion before any swap: Naysayer rules on the exact swap intent for 0.01 USDC over x402.
-// Only a GRANTED ruling on the same intent hash lets the swap go ahead.
+// Its denials veto the swap, except the ones the policy marks advisory (by default only "no pool quote
+// available", which it returns for every pool its quoter cannot price); those are recorded and do not block.
 import { hashStruct, type Hex } from "viem";
 import type { Seller } from "@ix/shared";
-import type { BuyRequest, BuyResult } from "@ix/payout";
+import { jsonBody, type BuyRequest, type BuyResult, type SellerAdapter } from "@ix/payout";
 import type { swapIntent } from "@ix/router";
+import { NO_QUOTE } from "./policy.ts";
 
 export type SwapIntent = ReturnType<typeof swapIntent>;
 
@@ -41,13 +43,25 @@ export function intentHash(it: SwapIntent): Hex {
   });
 }
 
+export interface FailedCheck {
+  name: string;
+  code?: number;
+  detail: string;
+}
+
 export interface Ruling {
+  /** Naysayer granted the swap. */
   granted: boolean;
+  /** The swap may go ahead: granted, or denied only by advisory checks. */
+  allowed: boolean;
+  /** Denied, but only by advisory checks. */
+  advisory: boolean;
   /** Naysayer's ruling id. */
   id?: string;
   reason: string;
   /** Failing checks with their detail. */
   failing: string[];
+  failedChecks: FailedCheck[];
   hcsSeq?: string;
   hcsTopic?: string;
   hcsUrl?: string;
@@ -57,46 +71,80 @@ export interface Ruling {
 
 const isObj = (v: unknown): v is Record<string, any> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** Reads a ruling. GRANTED only if Naysayer says so, the signed verdict agrees, and it is for our intent. */
-export function readRuling(body: unknown, it: SwapIntent, r: Pick<BuyResult, "txId" | "amount" | "asset">): Ruling {
+/** Whether a failed check is one the policy treats as advisory. */
+export function isAdvisory(c: FailedCheck, advisory: string[]): boolean {
+  return advisory.some((a) =>
+    a === NO_QUOTE ? c.name === "POOL_DRIFT" && /no pool quote available/i.test(c.detail) : a === c.name.toUpperCase(),
+  );
+}
+
+/**
+ * Reads a ruling. GRANTED only if Naysayer says so and the signed verdict agrees. Allowed when granted, or when
+ * every failing check is advisory and the critic did not deny for a reason of its own. Either way the ruling
+ * must be for our intent hash.
+ */
+export function readRuling(body: unknown, it: SwapIntent, r: Pick<BuyResult, "txId" | "amount" | "asset">, advisory: string[] = []): Ruling {
   const payment = { txId: r.txId, amount: r.amount, asset: r.asset };
-  if (!isObj(body)) return { granted: false, reason: "no ruling in the answer", failing: [], payment };
-  const failing = Array.isArray(body.checks)
-    ? body.checks.filter((c: any) => isObj(c) && c.ok === false).map((c: any) => `${c.name}: ${String(c.detail ?? "").slice(0, 160)}`)
+  const none = (reason: string, extra: Partial<Ruling> = {}): Ruling => ({ granted: false, allowed: false, advisory: false, reason, failing: [], failedChecks: [], payment, ...extra });
+  if (!isObj(body)) return none("no ruling in the answer");
+  const failedChecks: FailedCheck[] = Array.isArray(body.checks)
+    ? body.checks
+        .filter((c: any) => isObj(c) && c.ok === false)
+        .map((c: any) => ({ name: String(c.name), ...(typeof c.code === "number" ? { code: c.code } : {}), detail: String(c.detail ?? "").slice(0, 160) }))
     : [];
   const hcs = isObj(body.hcs) ? body.hcs : {};
   const base = {
     id: typeof body.id === "string" ? body.id : undefined,
-    failing,
+    failing: failedChecks.map((c) => `${c.name}: ${c.detail}`),
+    failedChecks,
     hcsSeq: hcs.seq !== undefined ? String(hcs.seq) : isObj(body.verdict) ? String(body.verdict.hcsSeq ?? "") || undefined : undefined,
     hcsTopic: typeof hcs.topic === "string" ? hcs.topic : undefined,
     hcsUrl: typeof hcs.url === "string" ? hcs.url : undefined,
-    payment,
   };
   const said = body.granted === true && isObj(body.verdict) && body.verdict.granted === true;
   const ours = intentHash(it).toLowerCase();
   const theirs = String(body.intentHash ?? (isObj(body.verdict) ? body.verdict.intentHash : "")).toLowerCase();
-  if (said && theirs !== ours) return { ...base, granted: false, reason: `ruling is for intent ${theirs}, not ours (${ours})` };
-  const reason = typeof body.explanation === "string" ? body.explanation : said ? "GRANTED" : `DENIED (${body.reasonName ?? "unknown"})`;
-  return { ...base, granted: said, reason: reason.slice(0, 300) };
+  if (theirs !== ours) return none(`ruling is for intent ${theirs || "(none)"}, not ours (${ours})`, base);
+  const reason = (typeof body.explanation === "string" ? body.explanation : said ? "GRANTED" : `DENIED (${body.reasonName ?? "unknown"})`).slice(0, 300);
+  if (said) return { ...base, granted: true, allowed: true, advisory: false, reason, payment };
+
+  const critic = isObj(body.critic) ? body.critic : {};
+  const advisoryCodes = new Set(failedChecks.filter((c) => isAdvisory(c, advisory)).map((c) => c.code));
+  const criticOwnDenial = critic.decision === "DENY" && !(typeof critic.code === "number" && advisoryCodes.has(critic.code));
+  const onlyAdvisory = failedChecks.length > 0 && failedChecks.every((c) => isAdvisory(c, advisory)) && !criticOwnDenial;
+  return { ...base, granted: false, allowed: onlyAdvisory, advisory: onlyAdvisory, reason, payment };
 }
 
-/** Pays Naysayer for one ruling on `intent`. Any failure to get a ruling counts as not granted. */
+/** Naysayer request body: the intent plus our slippage mandate (Naysayer clamps it to 1-1000 bps). */
+export const naysayerAdapter: SellerAdapter = jsonBody((req) => {
+  const b = req.body;
+  if (!isObj(b) || !isObj(b.intent) || typeof b.intent.kind !== "string") return "body must carry a swap intent with a kind";
+  return { intent: b.intent, ...(isObj(b.context) ? { context: b.context } : {}) };
+});
+
+/** Pays Naysayer for one ruling on `intent`. Any failure to get a ruling counts as a blocking denial. */
 export async function askNaysayer(o: {
   seller: Seller;
   intent: SwapIntent;
   buy: (s: Seller, req: BuyRequest) => Promise<BuyResult>;
   onPurchase?: (s: Seller, r: BuyResult) => void;
+  advisory?: string[];
+  /** Slippage mandate in bps under Chainlink; omitted means Naysayer's default (100). */
+  maxSlippageBps?: number;
 }): Promise<Ruling> {
-  const r = await o.buy(o.seller, { body: { intent: o.intent } });
+  const context = o.maxSlippageBps ? { mandate: { maxSlippageBps: o.maxSlippageBps } } : undefined;
+  const r = await o.buy(o.seller, { body: { intent: o.intent, ...(context ? { context } : {}) } });
   o.onPurchase?.(o.seller, r);
   if (!r.ok) {
     return {
       granted: false,
+      allowed: false,
+      advisory: false,
       reason: `no ruling: ${r.refused ?? r.error ?? `status ${r.status}`}`,
       failing: [],
+      failedChecks: [],
       payment: { txId: r.txId, amount: r.amount, asset: r.asset },
     };
   }
-  return readRuling(r.body, o.intent, r);
+  return readRuling(r.body, o.intent, r, o.advisory);
 }

@@ -40,7 +40,9 @@ export interface Facts {
     ordersSeenLast24h: number;
     expectedOrders: number;
     pendingUsdc: number;
-    /** USDC the policy wants on hand: the larger of keepUsdcForOrders and the expected orders, times the per-order spend. */
+    /** Packs the USDC on hand should cover: the larger of keepUsdcForPacks and the expected orders. */
+    targetPacks: number;
+    /** USDC for the next targetPacks packs: targetPacks times the USDC one pack spends. */
     targetUsdc: number;
     /** How much USDC is missing to reach the target (0 when covered). */
     shortfallUsdc: number;
@@ -71,10 +73,10 @@ export type Decider = (facts: Facts, policy: Policy) => Promise<DecideResult>;
 
 export function policyForModel(p: Policy) {
   return {
-    keepUsdcForOrders: p.usdcOrders,
+    keepUsdcForPacks: p.usdcOrders,
     maxSwapHbar: p.maxSwapHbar,
     dailyCapHbar: p.dailyHbar,
-    humanApprovalAboveHbar: p.approvalHbar,
+    everySwapNeedsHumanApproval: true,
     hbarReserve: p.hbarReserve,
     maxPoolGapToOracleBps: p.maxPoolGapBps,
     maxBoughtPriceGapToOracleBps: p.maxSignalGapBps,
@@ -84,10 +86,11 @@ export function policyForModel(p: Policy) {
 export const SYSTEM = `You run the treasury of Interchange, an agent that buys data from other agents on Hedera.
 Most revenue arrives in HBAR, but some sellers charge USDC (token 0.0.429274). You decide whether to swap HBAR to USDC on SaucerSwap now.
 Rules of thumb:
-- Swap when USDC would not cover keepUsdcForOrders orders (or the expected orders), and size the swap to close that gap, rounded to a sensible amount, at most maxSwapHbar and within the daily cap left.
+- demand.usdcPerOrder is the USDC one pre-trade pack spends on USDC-priced sellers (such as Naysayer, which packs prefer); demand.targetUsdc is the USDC for the next demand.targetPacks packs and demand.shortfallUsdc what is missing.
+- Swap when shortfallUsdc > 0, sized to close it (convert at the pool price), rounded to a sensible amount, at most maxSwapHbar and within the daily cap left.
 - Hold when USDC already covers the policy, when HBAR above the reserve is short, when the pool pays more than maxPoolGapToOracleBps under the Chainlink price, when the bought price disagrees with Chainlink by more than maxBoughtPriceGapToOracleBps, or when prices are missing.
 - Prefer a smaller swap to a larger one when the pool is thin.
-Code checks caps, approval and minimum output after you; you only choose.
+Code checks caps and the minimum output after you, Naysayer rules on the swap, and a human approves every swap; you only choose. Do not invent need: use the numbers given.
 Answer with JSON only, exactly: {"action":"SWAP"|"HOLD","hbarIn":<HBAR number, 0 for HOLD>,"reason":"<one or two sentences citing the numbers that decided it>"}`;
 
 /** Decider over an OpenAI-compatible chat completions API (Groq by default). */

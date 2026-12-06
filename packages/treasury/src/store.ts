@@ -7,6 +7,11 @@ export interface PendingSwap {
   createdAt: string;
   /** tinybar */
   amountIn: string;
+  /** USDC units from the pool quote at proposal time, and the minimum then. */
+  expectedOut?: string;
+  minOut?: string;
+  /** Naysayer's ruling on the proposal. */
+  ruling?: { id?: string; hcsSeq?: string; granted: boolean; advisory: boolean };
   model: string;
   modelReason: string;
   /** HCS sequence number of the PENDING decision. */

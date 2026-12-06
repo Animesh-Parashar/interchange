@@ -18,25 +18,32 @@ const base = (over: Partial<SizeInput> = {}): SizeInput => ({
   ...over,
 });
 
-test("policy defaults: 5 HBAR per swap, 15 per day, approval above 3, off unless enabled", () => {
+test("policy defaults: 5 HBAR per swap, 15 per day, off unless enabled, pool gap 600 bps on testnet", () => {
   assert.equal(policy.maxSwapHbar, 5);
   assert.equal(policy.dailyHbar, 15);
-  assert.equal(policy.approvalHbar, 3);
   assert.equal(policy.intervalMin, 60);
   assert.equal(policy.enabled, false);
+  assert.equal(policy.maxPoolGapBps, 600);
+  assert.equal(policy.naysayerSlippageBps, 650);
+  assert.deepEqual(policy.naysayerAdvisory, ["POOL_DRIFT_NO_QUOTE"]);
+  assert.equal(policyFromEnv({ HEDERA_NETWORK: "mainnet" }).maxPoolGapBps, 300);
+  assert.equal(policyFromEnv({ TREASURY_MAX_POOL_GAP_BPS: "450" }).maxPoolGapBps, 450);
+  assert.deepEqual(policyFromEnv({ TREASURY_NAYSAYER_ADVISORY_CODES: "" }).naysayerAdvisory, []);
+  assert.deepEqual(policyFromEnv({ TREASURY_NAYSAYER_ADVISORY_CODES: "pool_drift_no_quote, FEED_STALE" }).naysayerAdvisory, ["POOL_DRIFT_NO_QUOTE", "FEED_STALE"]);
+  assert.equal(policyFromEnv({ TREASURY_NAYSAYER_SLIPPAGE_BPS: "5000" }).naysayerSlippageBps, 1000);
   assert.equal(policyFromEnv({ TREASURY_ENABLED: "on", TREASURY_MAX_SWAP_HBAR: "2" }).maxSwapHbar, 2);
   assert.equal(policyFromEnv({ TREASURY_SLIPPAGE_BPS: "400" }).slippageBps, 100);
   assert.throws(() => policyFromEnv({ TREASURY_DAILY_HBAR: "lots" }));
 });
 
-test("a swap within the caps and under the approval threshold goes ahead", () => {
+test("a swap within the caps may be proposed", () => {
   const s = sizeSwap(base());
   assert.equal(s.action, "SWAP");
   assert.equal(amt(s), 2n * H);
 });
 
 test("the per-swap cap cuts the model's size", () => {
-  const s = sizeSwap(base({ decision: { action: "SWAP", hbarIn: 40, reason: "x" }, approved: true }));
+  const s = sizeSwap(base({ decision: { action: "SWAP", hbarIn: 40, reason: "x" } }));
   assert.equal(s.action, "SWAP");
   assert.equal(amt(s), 5n * H);
   assert.match(s.notes.join(), /per-swap cap/);
@@ -49,18 +56,6 @@ test("the daily cap cuts the size, then holds once used up", () => {
   const held = sizeSwap(base({ swappedToday: 15n * H }));
   assert.equal(held.action, "HOLD");
   assert.match(held.action === "HOLD" ? held.reason : "", /daily cap/);
-});
-
-test("above the approval threshold the swap waits for a human; an approval lifts only that", () => {
-  const p = sizeSwap(base({ decision: { action: "SWAP", hbarIn: 4, reason: "x" } }));
-  assert.equal(p.action, "PENDING");
-  assert.equal(amt(p), 4n * H);
-  const at = sizeSwap(base({ decision: { action: "SWAP", hbarIn: 3, reason: "x" } }));
-  assert.equal(at.action, "SWAP");
-  const ok = sizeSwap(base({ decision: { action: "SWAP", hbarIn: 4, reason: "x" }, approved: true }));
-  assert.equal(ok.action, "SWAP");
-  const capped = sizeSwap(base({ decision: { action: "SWAP", hbarIn: 4, reason: "x" }, approved: true, swappedToday: 13n * H }));
-  assert.equal(amt(capped), 2n * H);
 });
 
 test("holds on the reserve, a missing oracle, or a bought price far from the oracle", () => {
@@ -96,25 +91,24 @@ test("model output must be exactly {action, hbarIn, reason}", () => {
   }
 });
 
-test("minimum output: the higher of the oracle floor and the pool quote less slippage", () => {
-  // 3 HBAR at $0.04561758: implied 136852; floor at 50 bps 136167.
-  const close = minOutFor({ amountIn: 3n * H, oraclePrice: 0.04561758, poolOut: 136_500n, slippageBps: 50, maxPoolGapBps: 300 });
-  assert.equal(close.implied, 136_852n);
-  assert.equal(close.floor, 136_167n);
-  assert.equal(close.poolMin, 135_817n);
-  assert.equal(close.minOut, 136_167n);
-  assert.equal(close.ok, true);
-  const rich = minOutFor({ amountIn: 3n * H, oraclePrice: 0.04561758, poolOut: 140_000n, slippageBps: 50, maxPoolGapBps: 300 });
+test("minimum output: the fresh pool quote less slippage, with its gap to the oracle", () => {
+  // 3 HBAR at $0.04561758: implied 136852.
+  const m = minOutFor({ amountIn: 3n * H, oraclePrice: 0.04561758, poolOut: 130_716n, slippageBps: 50, maxPoolGapBps: 600 });
+  assert.equal(m.ok, true);
+  assert.equal(m.implied, 136_852n);
+  assert.equal(m.poolOut, 130_716n);
+  assert.equal(m.minOut, 130_062n);
+  assert.equal(m.gapBps, -448);
+  assert.equal(m.minUnderOracleBps, 496);
+  // Naysayer's floor at a 650 bps mandate is under our minimum.
+  assert.ok(m.minOut >= (m.implied * 9_350n) / 10_000n);
+  const rich = minOutFor({ amountIn: 3n * H, oraclePrice: 0.04561758, poolOut: 140_000n, slippageBps: 50, maxPoolGapBps: 600 });
   assert.equal(rich.minOut, 139_300n);
-  assert.equal(rich.ok, true);
 });
 
-test("minimum output refuses a pool far under the oracle, or one that cannot fill the floor", () => {
+test("minimum output refuses a pool further under the oracle than the limit", () => {
   const far = minOutFor({ amountIn: 3n * H, oraclePrice: 0.04561758, poolOut: 130_716n, slippageBps: 50, maxPoolGapBps: 300 });
   assert.equal(far.ok, false);
-  assert.equal(far.gapBps, -448);
-  assert.match(far.reason!, /448 bps under the oracle/);
-  const thin = minOutFor({ amountIn: 3n * H, oraclePrice: 0.04561758, poolOut: 136_000n, slippageBps: 50, maxPoolGapBps: 300 });
-  assert.equal(thin.ok, false);
-  assert.match(thin.reason!, /under the minimum/);
+  assert.match(far.reason!, /448 bps under the oracle \(max 300\)/);
+  assert.equal(minOutFor({ amountIn: 3n * H, oraclePrice: 0.04561758, poolOut: 0n, slippageBps: 50, maxPoolGapBps: 600 }).ok, false);
 });

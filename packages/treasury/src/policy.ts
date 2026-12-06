@@ -1,7 +1,7 @@
-// Treasury policy. The model is told all of it; code enforces the caps, the approval threshold,
-// the pool-gap limit and the minimum output whatever the model answers.
+// Treasury policy. The model is told all of it; code enforces the caps, the pool-gap limit, the minimum
+// output and human approval whatever the model answers.
 export interface Policy {
-  /** Keep enough USDC (0.0.429274) for this many orders. */
+  /** Keep enough USDC (0.0.429274) for this many packs. */
   usdcOrders: number;
   /** Orders expected per day when the tape has seen fewer. */
   expectedOrders: number;
@@ -9,16 +9,21 @@ export interface Policy {
   maxSwapHbar: number;
   /** Most HBAR swapped per UTC day. */
   dailyHbar: number;
-  /** Swaps above this need `pnpm treasury:approve <id>`. */
-  approvalHbar: number;
   /** HBAR never swapped away (fees, HBAR-priced sellers). */
   hbarReserve: number;
   /** No swap when the pool pays more than this under the oracle. */
   maxPoolGapBps: number;
   /** No swap when the bought price and the oracle disagree by more than this. */
   maxSignalGapBps: number;
-  /** Minimum output tolerance below the oracle price and below the pool quote. */
+  /** Minimum output tolerance below the fresh pool quote. */
   slippageBps: number;
+  /** Slippage mandate sent with each Naysayer request: how far under Chainlink our minimum may sit. */
+  naysayerSlippageBps: number;
+  /**
+   * Naysayer denials that are recorded but do not block. Each entry is a check name, or
+   * POOL_DRIFT_NO_QUOTE for "no pool quote available" only.
+   */
+  naysayerAdvisory: string[];
   /** Most a price signal may cost, in tinybar. */
   signalMaxTinybar: bigint;
   /** Price-signal sellers to try first (labels). */
@@ -26,6 +31,8 @@ export interface Policy {
   intervalMin: number;
   enabled: boolean;
 }
+
+export const NO_QUOTE = "POOL_DRIFT_NO_QUOTE";
 
 const num = (env: Record<string, string | undefined>, key: string, d: number, min = 0) => {
   const raw = env[key]?.replace(/\s+#.*$/, "").trim();
@@ -35,23 +42,30 @@ const num = (env: Record<string, string | undefined>, key: string, d: number, mi
   return v;
 };
 const flag = (v: string | undefined) => /^(1|on|true|yes)$/i.test((v ?? "").trim());
+const list = (v: string | undefined, d: string) =>
+  (v ?? d)
+    .replace(/\s+#.*$/, "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 export function policyFromEnv(env: Record<string, string | undefined> = process.env): Policy {
+  const testnet = (env.HEDERA_NETWORK ?? "testnet").replace(/\s+#.*$/, "").trim() !== "mainnet";
+  const maxPoolGapBps = num(env, "TREASURY_MAX_POOL_GAP_BPS", testnet ? 600 : 300);
+  const slippageBps = Math.min(num(env, "TREASURY_SLIPPAGE_BPS", 50), 100);
   return {
     usdcOrders: num(env, "TREASURY_USDC_ORDERS", 50, 1),
     expectedOrders: num(env, "TREASURY_EXPECTED_ORDERS", 20, 0),
     maxSwapHbar: num(env, "TREASURY_MAX_SWAP_HBAR", 5),
     dailyHbar: num(env, "TREASURY_DAILY_HBAR", 15),
-    approvalHbar: num(env, "TREASURY_APPROVAL_HBAR", 3),
     hbarReserve: num(env, "TREASURY_HBAR_RESERVE", 100),
-    maxPoolGapBps: num(env, "TREASURY_MAX_POOL_GAP_BPS", 300),
+    maxPoolGapBps,
     maxSignalGapBps: num(env, "TREASURY_MAX_SIGNAL_GAP_BPS", 300),
-    slippageBps: Math.min(num(env, "TREASURY_SLIPPAGE_BPS", 50), 100),
+    slippageBps,
+    naysayerSlippageBps: Math.min(num(env, "TREASURY_NAYSAYER_SLIPPAGE_BPS", maxPoolGapBps + slippageBps, 1), 1000),
+    naysayerAdvisory: list(env.TREASURY_NAYSAYER_ADVISORY_CODES, NO_QUOTE).map((s) => s.toUpperCase()),
     signalMaxTinybar: BigInt(Math.round(num(env, "TREASURY_SIGNAL_MAX_HBAR", 0.02) * 1e8)),
-    signalPrefer: (env.TREASURY_SIGNAL_PREFER ?? "oracle7,darwin-flow,glasshouse-scout")
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean),
+    signalPrefer: list(env.TREASURY_SIGNAL_PREFER, "glasshouse-scout,oracle7,darwin-flow").map((s) => s.toLowerCase()),
     intervalMin: num(env, "TREASURY_INTERVAL_MIN", 60, 1),
     enabled: flag(env.TREASURY_ENABLED),
   };

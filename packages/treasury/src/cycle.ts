@@ -1,6 +1,6 @@
-// One treasury cycle: observe, let the model decide, bound its answer in code, ask Naysayer, swap.
-// Every decision goes to the HCS decision topic; a swap's decision is written before the swap is sent
-// and its result after.
+// One treasury cycle: observe, let the model decide, bound its answer in code, ask Naysayer, and propose.
+// Every swap waits for a human approval (approvePending). Every decision goes to the HCS decision topic; an
+// approved swap's decision is written before the swap is sent and its result after.
 import { randomBytes } from "node:crypto";
 import type { Hex } from "viem";
 import type { Candidate, Seller, TapeEntry } from "@ix/shared";
@@ -54,7 +54,7 @@ export interface CycleDeps {
 export interface CycleReport {
   id: string;
   mode: "dry-run" | "execute";
-  outcome: "HOLD" | "PENDING" | "DENIED" | "SWAPPED" | "FAILED" | "WOULD_SWAP";
+  outcome: "HOLD" | "PENDING" | "DENIED" | "SWAPPED" | "FAILED" | "WOULD_PROPOSE";
   summary: string;
   facts?: Facts;
   model?: { name: string; raw: string; decision?: ModelDecision; rejected?: string };
@@ -120,7 +120,8 @@ async function observe(d: CycleDeps, id: string, execute: boolean): Promise<Obse
   const [at1, atMax] = await Promise.all([quoteAt(1), quoteAt(p.maxSwapHbar)]);
   const usdcBal = balances.tokens[usdc] ?? 0n;
   const swapped = swappedOn(d.store.load(), dayOf(now));
-  const target = dem.usdcPerOrder * BigInt(Math.max(p.usdcOrders, dem.expectedOrders));
+  const targetPacks = Math.max(p.usdcOrders, dem.expectedOrders);
+  const target = dem.usdcPerOrder * BigInt(targetPacks);
   const facts: Facts = {
     balances: { hbar: tinybarToHbar(balances.hbar), usdc: usdcNum(usdcBal) },
     demand: {
@@ -130,6 +131,7 @@ async function observe(d: CycleDeps, id: string, execute: boolean): Promise<Obse
       ordersSeenLast24h: dem.ordersSeen,
       expectedOrders: dem.expectedOrders,
       pendingUsdc: usdcNum(dem.pendingUsdc),
+      targetPacks,
       targetUsdc: usdcNum(target),
       shortfallUsdc: usdcNum(target > usdcBal ? target - usdcBal : 0n),
       usdcSellers: dem.usdcParts.map((u) => `${u.ens} ${fmtUsdc(BigInt(u.price))} USDC (${u.category})`),
@@ -169,7 +171,7 @@ function factsLine(f: Facts): string {
   const px = f.hbarUsd;
   return [
     `bal ${f.balances.hbar.toFixed(2)} HBAR / ${f.balances.usdc} USDC`,
-    `USDC ${f.demand.usdcPerOrder}/order x ${f.demand.expectedOrders} = ${f.demand.pendingUsdc} (${f.demand.basis})`,
+    `USDC need ${f.demand.usdcPerOrder}/pack x ${f.demand.targetPacks} packs = ${f.demand.targetUsdc}, short ${f.demand.shortfallUsdc} (${f.demand.basis})`,
     `runway ${f.runwayOrders.usdc ?? "-"} USDC / ${f.runwayOrders.hbar ?? "-"} HBAR orders`,
     `HBAR/USD chainlink ${px.chainlink?.price ?? "-"} net ${px.networkRate?.toFixed(6) ?? "-"} bought ${px.bought ? `${px.bought.price} (${px.bought.seller.split(".")[0]})` : "-"}`,
     `pool ${f.pool.usdcPerHbar1?.toFixed(6) ?? "-"} (${f.pool.gapToOracleBps ?? "-"} bps)`,
@@ -179,7 +181,7 @@ function factsLine(f: Facts): string {
 function candidates(signal: BoughtSignal | null | undefined, ruling?: Ruling, naysayer?: Seller): Candidate[] {
   const c: Candidate[] = [];
   if (signal) c.push({ ens: signal.ens, price: signal.amount, asset: signal.asset, score: signal.price, latencyMs: signal.latencyMs });
-  if (ruling && naysayer) c.push({ ens: naysayer.ens, price: ruling.payment.amount, asset: ruling.payment.asset, score: ruling.granted ? 1 : 0 });
+  if (ruling && naysayer) c.push({ ens: naysayer.ens, price: ruling.payment.amount, asset: ruling.payment.asset, score: ruling.granted ? 1 : ruling.advisory ? 0.5 : 0 });
   return c;
 }
 
@@ -192,10 +194,13 @@ async function record(d: CycleDeps, r: CycleReport, input: Omit<DecisionInput, "
   else entry.error = w.error;
 }
 
-const rulingLine = (ru: Ruling) =>
-  `Naysayer ${ru.granted ? "GRANTED" : "DENIED"}${ru.hcsSeq ? ` #${ru.hcsSeq}` : ""}${ru.hcsTopic ? ` on ${ru.hcsTopic}` : ""}${ru.id ? ` id ${ru.id}` : ""}${ru.granted ? "" : `: ${ru.failing[0] ?? ru.reason}`}`;
+const rulingLine = (ru: Ruling) => {
+  const verdict = ru.granted ? "GRANTED" : ru.advisory ? "DENIED (advisory, not blocking)" : "DENIED";
+  const where = `${ru.hcsSeq ? ` #${ru.hcsSeq}` : ""}${ru.hcsTopic ? ` on ${ru.hcsTopic}` : ""}${ru.id ? ` id ${ru.id}` : ""}`;
+  return `Naysayer ${verdict}${where}${ru.granted ? "" : `: ${ru.failing.join("; ") || ru.reason}`}`;
+};
 
-/** One cycle. Dry run (the default) pays for nothing, writes nothing and never swaps. */
+/** One cycle. Dry run (the default) pays for nothing, writes nothing and never swaps. A real cycle never swaps either: it proposes. */
 export async function runCycle(d: CycleDeps, opts: { execute?: boolean } = {}): Promise<CycleReport> {
   const now = d.now?.() ?? new Date();
   const id = newId(now);
@@ -241,45 +246,44 @@ export async function runCycle(d: CycleDeps, opts: { execute?: boolean } = {}): 
     return r;
   }
 
-  if (sized.action === "PENDING") {
-    const q = await poolMin(d, o.oracle!, sized.amountIn, now);
-    r.minOut = q ?? undefined;
-    r.outcome = "PENDING";
-    r.summary = `PENDING: ${hb(sized.amountIn)} HBAR needs approval: pnpm treasury:approve ${id}`;
-    await record(d, r, {
-      candidates: candidates(o.signal),
-      chosen: `PENDING ${hb(sized.amountIn)} HBAR`,
-      reason: `${modelLine} | code: ${sized.notes.join("; ")}; awaiting human approval (pnpm treasury:approve ${id}). ${factsLine(o.facts)}`,
-    });
-    if (execute) {
-      const s = d.store.load();
-      s.pending[id] = {
-        id,
-        createdAt: now.toISOString(),
-        amountIn: sized.amountIn.toString(),
-        model: decided.model,
-        modelReason: md.reason,
-        decisionSeq: r.decisions.at(-1)?.seq,
-        status: "PENDING",
-      };
-      d.store.save(s);
-    }
+  const checked = await check(d, r, { amountIn: sized.amountIn, oracle: o.oracle!, signal: o.signal, modelLine, notes: sized.notes, factsLine: factsLine(o.facts), now });
+  if (!checked) return r;
+  const { m, intent, ruling, naysayer } = checked;
+  if (!ruling) {
+    r.outcome = "WOULD_PROPOSE";
+    r.summary = `would ask Naysayer and propose ${planLine(sized.amountIn, m)}`;
+    r.decisions.push({ chosen: `PENDING ${hb(sized.amountIn)} HBAR` });
     return r;
   }
 
-  return swapStage(d, r, { amountIn: sized.amountIn, oracle: o.oracle!, signal: o.signal, modelLine, notes: sized.notes, factsLine: factsLine(o.facts), now });
+  r.outcome = "PENDING";
+  r.summary = `PENDING: ${planLine(sized.amountIn, m)}; approve with: pnpm treasury:approve ${id}`;
+  await record(d, r, {
+    candidates: candidates(o.signal, ruling, naysayer),
+    chosen: `PENDING ${hb(sized.amountIn)} HBAR`,
+    reason: `${rulingLine(ruling)} | ${planLine(sized.amountIn, m)} | ${modelLine}${sized.notes.length ? ` | code: ${sized.notes.join("; ")}` : ""} | awaiting approval: pnpm treasury:approve ${id}. ${factsLine(o.facts)}`,
+  });
+  const s = d.store.load();
+  s.pending[id] = {
+    id,
+    createdAt: now.toISOString(),
+    amountIn: sized.amountIn.toString(),
+    expectedOut: m.poolOut.toString(),
+    minOut: intent.minAmountOut,
+    model: decided.model,
+    modelReason: md.reason,
+    decisionSeq: r.decisions.at(-1)?.seq,
+    ruling: { id: ruling.id, hcsSeq: ruling.hcsSeq, granted: ruling.granted, advisory: ruling.advisory },
+    status: "PENDING",
+  };
+  d.store.save(s);
+  return r;
 }
 
-async function poolMin(d: CycleDeps, oracle: OraclePrice, amountIn: bigint, now: Date): Promise<MinOut | null> {
-  try {
-    const q = await d.chain.quote({ amountIn, minOut: 0n, recipient: d.evmAddress, deadline: Math.floor(now.getTime() / 1000) + 300 });
-    return minOutFor({ amountIn, oraclePrice: oracle.price, poolOut: q.amountOut, slippageBps: d.policy.slippageBps, maxPoolGapBps: d.policy.maxPoolGapBps });
-  } catch {
-    return null;
-  }
-}
+const planLine = (amountIn: bigint, m: MinOut) =>
+  `${hb(amountIn)} HBAR -> expected ${fmtUsdc(m.poolOut)} USDC, min ${fmtUsdc(m.minOut)} (pool ${m.gapBps} bps vs Chainlink)`;
 
-interface SwapCtx {
+interface CheckCtx {
   amountIn: bigint;
   oracle: OraclePrice;
   signal: BoughtSignal | null;
@@ -290,108 +294,64 @@ interface SwapCtx {
   approvedFrom?: PendingSwap;
 }
 
-/** Fresh quote and minimum, Naysayer, decision on HCS, swap, result on HCS. */
-async function swapStage(d: CycleDeps, r: CycleReport, c: SwapCtx): Promise<CycleReport> {
-  const log = d.log ?? (() => {});
-  const approval = c.approvedFrom ? ` | approved by operator (pending decision ${c.approvedFrom.id}${c.approvedFrom.decisionSeq ? ` #${c.approvedFrom.decisionSeq}` : ""})` : "";
+/**
+ * Fresh pool quote, minimum output, intent and Naysayer ruling. Records a HOLD or DENIED decision and returns
+ * null when the swap may not go ahead; in a dry run it stops before paying Naysayer (ruling undefined).
+ */
+async function check(d: CycleDeps, r: CycleReport, c: CheckCtx) {
+  const approval = c.approvedFrom ? ` | approval of ${c.approvedFrom.id}${c.approvedFrom.decisionSeq ? ` (#${c.approvedFrom.decisionSeq})` : ""}` : "";
+  const hold = async (why: string, cands: Candidate[] = candidates(c.signal), chosen = "HOLD") => {
+    r.outcome = chosen === "DENIED" ? "DENIED" : "HOLD";
+    r.summary = `${chosen === "DENIED" ? "DENIED" : "HOLD (code)"}: ${why}`;
+    await record(d, r, { candidates: cands, chosen, reason: `${why}${approval} | ${c.modelLine}. ${c.factsLine}` });
+    return null;
+  };
 
   let quote;
   try {
     quote = await d.chain.quote({ amountIn: c.amountIn, minOut: 0n, recipient: d.evmAddress, deadline: Math.floor(c.now.getTime() / 1000) + 300 });
   } catch (e) {
-    r.outcome = "HOLD";
-    r.summary = `HOLD (code): no pool quote for ${hb(c.amountIn)} HBAR (${(e as Error).message})`;
-    await record(d, r, { candidates: candidates(c.signal), chosen: "HOLD", reason: `${c.modelLine} | code: ${r.summary}${approval}. ${c.factsLine}` });
-    return r;
+    return hold(`no pool quote for ${hb(c.amountIn)} HBAR (${(e as Error).message})`);
   }
   const m = minOutFor({ amountIn: c.amountIn, oraclePrice: c.oracle.price, poolOut: quote.amountOut, slippageBps: d.policy.slippageBps, maxPoolGapBps: d.policy.maxPoolGapBps });
   r.minOut = m;
-  if (!m.ok) {
-    r.outcome = "HOLD";
-    r.summary = `HOLD (code): ${m.reason}`;
-    await record(d, r, { candidates: candidates(c.signal), chosen: "HOLD", reason: `${c.modelLine} | code: ${m.reason}${approval}. ${c.factsLine}` });
-    return r;
+  if (!m.ok) return hold(m.reason!);
+  if (m.minUnderOracleBps > d.policy.naysayerSlippageBps) {
+    return hold(`minimum ${fmtUsdc(m.minOut)} USDC is ${m.minUnderOracleBps} bps under Chainlink, above the ${d.policy.naysayerSlippageBps} bps mandate`);
   }
 
+  // No reference price: the minimum is the pool quote less slippage, not raised to an oracle floor.
   const intent = swapIntent({
     pair: "HBAR-USDC",
-    swapRef: { price: c.oracle.price, source: "chainlink" },
-    slippageBps: d.policy.slippageBps,
     amountIn: c.amountIn,
     minAmountOut: m.minOut,
     memo: `Interchange treasury: ${c.modelLine}`.slice(0, 280),
     now: c.now,
   });
   r.intent = intent;
-  const plan = `${hb(c.amountIn)} HBAR -> min ${fmtUsdc(m.minOut)} USDC (pool ${fmtUsdc(quote.amountOut)}, oracle floor ${fmtUsdc(m.floor)})`;
-
-  if (r.mode !== "execute" || !d.buy) {
-    r.outcome = "WOULD_SWAP";
-    r.summary = `would ask Naysayer and swap ${plan}`;
-    r.decisions.push({ chosen: `SWAP ${hb(c.amountIn)} HBAR` });
-    return r;
-  }
+  if (r.mode !== "execute" || !d.buy) return { m, intent, gas: quote.gas, ruling: undefined, naysayer: undefined };
 
   const naysayerEns = d.naysayerEns ?? "naysayer.interchange.eth";
   const listed = d.sellers().find((s) => s.ens === naysayerEns);
   const naysayer = (await d.resolve?.(naysayerEns).catch(() => null)) ?? listed;
-  if (!naysayer) {
-    r.outcome = "HOLD";
-    r.summary = `HOLD (code): ${naysayerEns} not found`;
-    await record(d, r, { candidates: candidates(c.signal), chosen: "HOLD", reason: `${c.modelLine} | code: ${r.summary}. ${c.factsLine}` });
-    return r;
-  }
-  const ruling = await askNaysayer({ seller: naysayer, intent, buy: d.buy, onPurchase: (s, br) => d.onPurchase?.(r.id, s, br) });
+  if (!naysayer) return hold(`${naysayerEns} not found`);
+  const ruling = await askNaysayer({
+    seller: naysayer,
+    intent,
+    buy: d.buy,
+    onPurchase: (s, br) => d.onPurchase?.(r.id, s, br),
+    advisory: d.policy.naysayerAdvisory,
+    maxSlippageBps: d.policy.naysayerSlippageBps,
+  });
   r.ruling = ruling;
-  if (!ruling.granted) {
-    r.outcome = "DENIED";
-    r.summary = `DENIED: ${rulingLine(ruling)}`;
-    await record(d, r, {
-      candidates: candidates(c.signal, ruling, naysayer),
-      chosen: "DENIED",
-      reason: `${rulingLine(ruling)} | ${plan} not sent | ${c.modelLine}${approval}. ${c.factsLine}`,
-    });
-    return r;
-  }
-
-  // The decision is on HCS before the swap is sent.
-  await record(d, r, {
-    candidates: candidates(c.signal, ruling, naysayer),
-    chosen: `SWAP ${hb(c.amountIn)} HBAR`,
-    reason: `${rulingLine(ruling)} | ${plan} | ${c.modelLine}${c.notes.length ? ` | code: ${c.notes.join("; ")}` : ""}${approval}. ${c.factsLine}`,
-  });
-
-  if (!d.executor) throw new Error("no swap executor configured");
-  const gas = Math.min(1_500_000, Math.max(400_000, Math.ceil((quote.gas ?? 800_000) * 1.3)));
-  log(`swapping ${plan} with gas ${gas}`);
-  const s = await d.executor.swap({ amountIn: c.amountIn, minOut: BigInt(intent.minAmountOut), recipient: d.evmAddress, deadline: intent.deadline, gas });
-  r.swap = {
-    txId: s.txId,
-    status: s.status,
-    amountOut: s.amountOut?.toString(),
-    consensusTimestamp: s.consensusTimestamp,
-    hashscan: s.consensusTimestamp ? `https://hashscan.io/testnet/transaction/${s.consensusTimestamp}` : undefined,
-  };
-  if (s.ok) {
-    const st = d.store.load();
-    const day = dayOf(c.now);
-    st.days[day] = (swappedOn(st, day) + c.amountIn).toString();
-    if (c.approvedFrom) st.pending[c.approvedFrom.id] = { ...c.approvedFrom, status: "SWAPPED", closedAt: new Date().toISOString(), note: s.txId };
-    d.store.save(st);
-  }
-  r.outcome = s.ok ? "SWAPPED" : "FAILED";
-  r.summary = s.ok
-    ? `SWAPPED ${hb(c.amountIn)} HBAR for ${s.amountOut !== undefined ? fmtUsdc(s.amountOut) : "?"} USDC in ${s.txId}`
-    : `FAILED: swap ${s.txId} ended ${s.status}${s.error ? ` (${s.error.slice(0, 160)})` : ""}`;
-  await record(d, r, {
-    candidates: [],
-    chosen: s.ok ? "SWAPPED" : "FAILED",
-    reason: `${r.summary}; min ${fmtUsdc(BigInt(intent.minAmountOut))} USDC; tx ${s.txId}${s.consensusTimestamp ? ` at ${s.consensusTimestamp}` : ""}; ruling ${ruling.hcsSeq ? `#${ruling.hcsSeq}` : ruling.id ?? "-"}`,
-  });
-  return r;
+  if (!ruling.allowed) return hold(`${rulingLine(ruling)} | ${planLine(c.amountIn, m)} not proposed`, candidates(c.signal, ruling, naysayer), "DENIED");
+  return { m, intent, gas: quote.gas, ruling, naysayer };
 }
 
-/** Executes a swap that was left PENDING, after a human approved it. Caps, quote and Naysayer run again. */
+/**
+ * Executes a PENDING swap after a human approved it. Caps, the pool quote and Naysayer run again on a fresh
+ * intent; the approval is written to HCS before the swap is sent, and the result after.
+ */
 export async function approvePending(d: CycleDeps, pendingId: string, opts: { maxAgeH?: number } = {}): Promise<CycleReport> {
   const now = d.now?.() ?? new Date();
   const st = d.store.load();
@@ -401,38 +361,72 @@ export async function approvePending(d: CycleDeps, pendingId: string, opts: { ma
   const r: CycleReport = { id: pendingId, mode: "execute", outcome: "HOLD", summary: "", decisions: [] };
   const close = (status: PendingSwap["status"], note: string) => {
     const s = d.store.load();
-    s.pending[pendingId] = { ...p, status, closedAt: now.toISOString(), note };
+    s.pending[pendingId] = { ...p, status, closedAt: new Date().toISOString(), note };
     d.store.save(s);
   };
   if (now.getTime() - Date.parse(p.createdAt) > (opts.maxAgeH ?? 24) * 3_600_000) {
     close("EXPIRED", "approval came too late");
     throw new Error(`${pendingId} is older than ${opts.maxAgeH ?? 24} h; run a new cycle`);
   }
+  if (!d.buy) throw new Error("approval needs the router's signer to pay Naysayer");
 
   const [balances, oracle] = await Promise.all([d.balances(), d.chain.chainlink().catch(() => null)]);
   const md: ModelDecision = { action: "SWAP", hbarIn: tinybarToHbar(BigInt(p.amountIn)), reason: p.modelReason };
-  const sized = sizeSwap({
-    decision: md,
-    policy: d.policy,
-    hbarBalance: balances.hbar,
-    swappedToday: swappedOn(st, dayOf(now)),
-    oraclePrice: oracle?.price ?? null,
-    signalPrice: null,
-    approved: true,
-  });
+  const sized = sizeSwap({ decision: md, policy: d.policy, hbarBalance: balances.hbar, swappedToday: swappedOn(st, dayOf(now)), oraclePrice: oracle?.price ?? null, signalPrice: null });
   r.sized = sized;
   const modelLine = `SWAP ${md.hbarIn} HBAR by ${p.model}: ${p.modelReason}`;
   const usdcBal = balances.tokens[d.usdc ?? TESTNET.usdc] ?? 0n;
   const facts = `bal ${tinybarToHbar(balances.hbar).toFixed(2)} HBAR / ${usdcNum(usdcBal)} USDC; HBAR/USD chainlink ${oracle?.price ?? "-"}`;
+  const approval = `approved by operator (pending ${pendingId}${p.decisionSeq ? `, decision #${p.decisionSeq}` : ""})`;
   if (sized.action !== "SWAP") {
-    const why = sized.action === "HOLD" ? sized.reason : "still pending";
-    r.summary = `HOLD (code): ${why}`;
-    await record(d, r, { candidates: [], chosen: "HOLD", reason: `${modelLine} | approved, but code: ${why}. ${facts}` });
-    close("HELD", why);
+    r.summary = `HOLD (code): ${sized.reason}`;
+    await record(d, r, { candidates: [], chosen: "HOLD", reason: `${approval}, but code: ${sized.reason} | ${modelLine}. ${facts}` });
+    close("HELD", sized.reason);
     return r;
   }
-  const out = await swapStage(d, r, { amountIn: sized.amountIn, oracle: oracle!, signal: null, modelLine, notes: sized.notes, factsLine: facts, now, approvedFrom: p });
-  if (out.outcome !== "SWAPPED") close(out.outcome === "DENIED" ? "DENIED" : out.outcome === "FAILED" ? "FAILED" : "HELD", out.summary);
-  return out;
-}
 
+  const checked = await check(d, r, { amountIn: sized.amountIn, oracle: oracle!, signal: null, modelLine, notes: sized.notes, factsLine: facts, now, approvedFrom: p });
+  if (!checked?.ruling) {
+    close(r.outcome === "DENIED" ? "DENIED" : "HELD", r.summary);
+    return r;
+  }
+  const { m, intent, ruling, naysayer, gas: simGas } = checked;
+
+  // The approval and the ruling are on HCS before the swap is sent.
+  await record(d, r, {
+    candidates: candidates(null, ruling, naysayer),
+    chosen: `APPROVED SWAP ${hb(sized.amountIn)} HBAR`,
+    reason: `${approval} | ${rulingLine(ruling)} | ${planLine(sized.amountIn, m)} | ${modelLine}. ${facts}`,
+  });
+
+  if (!d.executor) throw new Error("no swap executor configured");
+  const gas = Math.min(1_500_000, Math.max(400_000, Math.ceil((simGas ?? 800_000) * 1.3)));
+  (d.log ?? (() => {}))(`swapping ${planLine(sized.amountIn, m)} with gas ${gas}`);
+  const s = await d.executor.swap({ amountIn: sized.amountIn, minOut: BigInt(intent.minAmountOut), recipient: d.evmAddress, deadline: intent.deadline, gas });
+  r.swap = {
+    txId: s.txId,
+    status: s.status,
+    amountOut: s.amountOut?.toString(),
+    consensusTimestamp: s.consensusTimestamp,
+    hashscan: s.consensusTimestamp ? `https://hashscan.io/testnet/transaction/${s.consensusTimestamp}` : undefined,
+  };
+  if (s.ok) {
+    const after = d.store.load();
+    const day = dayOf(now);
+    after.days[day] = (swappedOn(after, day) + sized.amountIn).toString();
+    after.pending[pendingId] = { ...p, status: "SWAPPED", closedAt: new Date().toISOString(), note: s.txId };
+    d.store.save(after);
+  } else {
+    close("FAILED", `${s.txId} ${s.status}`);
+  }
+  r.outcome = s.ok ? "SWAPPED" : "FAILED";
+  r.summary = s.ok
+    ? `SWAPPED ${hb(sized.amountIn)} HBAR for ${s.amountOut !== undefined ? fmtUsdc(s.amountOut) : "?"} USDC in ${s.txId}`
+    : `FAILED: swap ${s.txId} ended ${s.status}${s.error ? ` (${s.error.slice(0, 160)})` : ""}`;
+  await record(d, r, {
+    candidates: [],
+    chosen: s.ok ? "SWAPPED" : "FAILED",
+    reason: `${r.summary}; min ${fmtUsdc(BigInt(intent.minAmountOut))} USDC; tx ${s.txId}${s.consensusTimestamp ? ` at ${s.consensusTimestamp}` : ""}; ruling ${ruling.hcsSeq ? `#${ruling.hcsSeq}` : (ruling.id ?? "-")}`,
+  });
+  return r;
+}
