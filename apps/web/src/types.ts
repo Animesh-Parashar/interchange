@@ -65,6 +65,7 @@ export interface LedgerResponse {
     losses: Money;
     refunds: Money;
     fees: Money;
+    feeBreakdown?: { trades: Money; hcsMessages: Money; setupAndOther: Money };
     net: Money;
     outsideCounterparties: number;
     upstreamSellersPaid: number;
@@ -75,4 +76,6 @@ export interface LedgerResponse {
   };
   counterparties: { outside: string[]; upstreamSellers: string[] };
   lines: LedgerLineView[];
+  /** On-chain transactions that are not trades: setup, topics, swaps, transfers in. */
+  other?: { kind: string; fee: string; hashscan?: string }[];
 }

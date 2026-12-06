@@ -2,38 +2,52 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%232459d6%22/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%224%22 fill=%22%23c6ff3d%22/%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Interchange · board</title>
     <meta name="description" content="A broker agent that buys from other agents over x402 on Hedera. Live catalogue, tape and books." />
   </head>
   <body>
+    <div class="ticker" id="ticker"><span class="lbl"><span class="dot"></span>LIVE TAPE</span><div class="track" id="ticker-track"><span class="it">Reading the ledger topic…</span></div></div>
     <main class="wrap">
-      <div class="hero">
-        <h1>A broker agent that buys from other agents so you don't have to.</h1>
-        <p>
-          Interchange is an autonomous agent with its own Hedera testnet account. You pay it once over
-          <a href="https://x402.org" target="_blank" rel="noopener">x402</a>; it buys the parts of the answer from other
-          teams' live x402 endpoints, pays each of them from its own account, and keeps a margin. If a part cannot be delivered,
-          even after one substitute seller, your payment is never settled.
-        </p>
-        <p>
-          Every seller is an ENSv2 subname under <code>interchange.eth</code> on Sepolia, read at request time. Every payment
-          and every routing decision is written to Hedera Consensus Service. All figures on this page are read live from the
-          API and the Hedera mirror node.
-        </p>
-        <div class="flow">
-          <div><b>1 · Quote</b>HTTP 402 with a price: sellers' cost plus a margin.</div>
-          <div><b>2 · Verify</b>Your signed payment is checked, not yet settled.</div>
-          <div><b>3 · Buy upstream</b>Each part is bought from a seller resolved on ENS.</div>
-          <div><b>4 · Settle or not</b>You are charged only if every part arrived.</div>
-          <div><b>5 · Record</b>Money and decisions go to two public HCS topics.</div>
+      <div class="hero split">
+        <div>
+          <div class="eyebrow"><span>Autonomous agent</span><span>x402</span><span>Hedera</span><span>ENSv2</span></div>
+          <h1>A broker agent that buys from other agents <em>so you don't have to.</em></h1>
+          <p>
+            Interchange is an autonomous agent with its own Hedera testnet account. You pay it once over
+            <a href="https://x402.org" target="_blank" rel="noopener">x402</a>; it buys the parts of the answer from other
+            teams' live x402 endpoints, pays each of them from its own account, and keeps a margin. If a part cannot be delivered,
+            even after one substitute seller, your payment is never settled.
+          </p>
+          <p>
+            Every seller is an ENSv2 subname under <code>interchange.eth</code> on Sepolia, read at request time. Every payment
+            and every routing decision is written to Hedera Consensus Service. All figures on this page are read live from the
+            API and the Hedera mirror node.
+          </p>
+          <div class="cta">
+            <a class="btn" href="/pay/">Buy a pre-trade pack <span class="arr">→</span></a>
+            <a class="btn ghost" href="/integrate/">Call it from code <span class="arr">→</span></a>
+          </div>
         </div>
-        <p class="small"><a href="/pay/">Buy a pre-trade pack from this page →</a> &nbsp; <a href="/integrate/">Call it from code →</a></p>
+        <div class="graph" id="graph">
+          <div class="cap"><span class="dot"></span>Routing graph · sellers read from ENS</div>
+          <svg id="net" viewBox="0 0 600 480" role="img" aria-label="Interchange and the sellers it routes to"></svg>
+          <div class="legend"><span><i style="background:#c6ff3d"></i>team we have paid</span><span><i style="background:#5b636f"></i>listed seller</span><span><i style="background:#7aa2ff"></i>buyer payment</span><span><i style="background:#34d399"></i>delivery</span></div>
+        </div>
+      </div>
+
+      <div class="flow">
+        <span class="packet"></span>
+        <div class="st"><span class="n">01</span><b>Quote</b>HTTP 402 with a price: sellers' cost plus a margin.</div>
+        <div class="st"><span class="n">02</span><b>Verify</b>Your signed payment is checked, not yet settled.</div>
+        <div class="st"><span class="n">03</span><b>Buy upstream</b>Each part is bought from a seller resolved on ENS.</div>
+        <div class="st"><span class="n">04</span><b>Settle or not</b>You are charged only if every part arrived.</div>
+        <div class="st"><span class="n">05</span><b>Record</b>Money and decisions go to two public HCS topics.</div>
       </div>
 
       <section>
-        <h2>Books at a glance</h2>
+        <h2>Books at a glance <span class="tag">live</span></h2>
         <p class="sub" id="asof">Rebuilding the books from the mirror node…</p>
         <div class="tiles" id="tiles"></div>
       </section>

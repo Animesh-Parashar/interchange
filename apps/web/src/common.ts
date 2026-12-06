@@ -128,14 +128,42 @@ export function ago(iso: string | number): string {
 
 // ---------- chrome ----------
 
+const LOGO = `<svg viewBox="0 0 26 26" aria-hidden="true"><rect x="1" y="1" width="24" height="24" rx="7" fill="#c6ff3d"/><g class="spin"><circle cx="13" cy="6.5" r="2.2" fill="#07080a"/><circle cx="18.6" cy="16.2" r="2.2" fill="#07080a"/><circle cx="7.4" cy="16.2" r="2.2" fill="#07080a"/></g><circle cx="13" cy="13" r="2.6" fill="none" stroke="#07080a" stroke-width="1.6"/></svg>`;
+
+/** Fades sections in as they scroll into view. */
+export function reveal(root: ParentNode = document) {
+  const els = root.querySelectorAll<HTMLElement>("main > section, main > .grid2, main > .steps, .tiles, .flow");
+  if (!("IntersectionObserver" in window)) return;
+  const io = new IntersectionObserver(
+    (entries) => entries.forEach((e) => e.isIntersecting && (e.target.classList.add("in"), io.unobserve(e.target))),
+    { threshold: 0.08 },
+  );
+  els.forEach((el) => {
+    el.classList.add("reveal");
+    io.observe(el);
+  });
+}
+
+/** Animates a number from 0 to its value; `format` renders each frame. */
+export function countUp(el: HTMLElement, to: number, format: (n: number) => string, ms = 1100) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return void (el.innerHTML = format(to));
+  const t0 = performance.now();
+  const step = (t: number) => {
+    const k = Math.min(1, (t - t0) / ms);
+    el.innerHTML = format(to * (1 - Math.pow(1 - k, 3)));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 export function chrome(active: "board" | "pay" | "integrate" | "sellers") {
   const link = (href: string, key: string, text: string) => `<a href="${href}" class="${key === active ? "on" : ""}">${text}</a>`;
   document.body.insertAdjacentHTML(
     "afterbegin",
     `<header class="top"><div class="wrap">
-      <a class="brand" href="/">Interchange</a>
+      <a class="brand" href="/">${LOGO}Interchange</a>
       <nav>${link("/", "board", "Board")}${link("/pay/", "pay", "Pay")}${link("/integrate/", "integrate", "Integrate")}${link("/sellers/", "sellers", "Sellers")}</nav>
-      <span class="net">Hedera testnet · ENS Sepolia</span>
+      <span class="net"><span class="dot"></span>Hedera testnet · ENS Sepolia</span>
     </div></header>`,
   );
   document.body.insertAdjacentHTML(
@@ -147,4 +175,5 @@ export function chrome(active: "board" | "pay" | "integrate" | "sellers") {
       <a href="${REPO}" target="_blank" rel="noopener">source</a>
     </div></footer>`,
   );
+  reveal();
 }

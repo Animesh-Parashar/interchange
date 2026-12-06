@@ -1,7 +1,8 @@
 import {
-  $, DECISION_TOPIC, ago, api, chrome, ensApp, esc, etherscanAddress, fmt, hashscanAccount, hashscanTs, linkTxs,
+  $, DECISION_TOPIC, ago, api, chrome, countUp, ensApp, esc, etherscanAddress, fmt, hashscanAccount, hashscanTs, linkTxs,
   loadTokens, mirror, symbolOf,
 } from "./common.ts";
+import { renderGraph } from "./graph.ts";
 import type { CatalogueResponse, CatalogueSeller, LedgerResponse, Money, TapeEntry } from "./types.ts";
 
 chrome("board");
@@ -74,18 +75,64 @@ function upstreamTeams(l: LedgerResponse) {
   return teams;
 }
 
+const val = (m: Money | undefined, asset: string) => Number(m?.[asset]?.value ?? 0);
+const USDC = "0.0.429274";
+const SETUP_KINDS = new Set(["tokenassociate", "consensuscreatetopic", "cryptocreateaccount"]);
+const feeOf = (l: LedgerResponse, pred: (k: string) => boolean) =>
+  (l.other ?? []).filter((o) => pred(o.kind)).reduce((t, o) => t + Number(o.fee) / 1e8, 0);
+
+let tilesDrawn = false;
 function renderTiles(l: LedgerResponse) {
   const teams = upstreamTeams(l);
-  const tile = (k: string, v: string, n: string) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`;
+  const s = l.summary;
+  const setup = feeOf(l, (k) => SETUP_KINDS.has(k));
+  const tile = (id: string, k: string, n: string) => `<div class="tile"><div class="k">${k}</div><div class="v" id="${id}">0</div><div class="n">${n}</div></div>`;
   $("#tiles").innerHTML = [
-    tile("Outside revenue", money(l.summary.revenueOutside, { skipZero: true, sep: "<br>" }), "paid by buyers who are not us and not arranged by us"),
-    tile("Outside payers", String(l.summary.outsideCounterparties), "distinct outside accounts that paid"),
-    tile("Upstream teams paid", String(teams.size), `${l.summary.upstreamSellersPaid} seller accounts, grouped by team in the catalogue`),
-    tile("Net", money(l.summary.net, { sep: "<br>" }), "revenue − costs − losses − refunds − network fees"),
+    tile("t-rev", "Outside revenue", "paid by buyers who are not us and not arranged by us"),
+    tile("t-payers", "Outside payers", "distinct outside accounts that paid"),
+    tile("t-teams", "Upstream teams paid", `${s.upstreamSellersPaid} seller accounts, grouped by team in the catalogue`),
+    tile("t-net", "Net", `revenue − costs − losses − fees. ${setup.toFixed(2)} HBAR of it is one-time setup.`),
   ].join("");
+  const hbar = (dp: number) => (n: number) => `${n.toFixed(dp)}<small>HBAR</small>`;
+  const ms = tilesDrawn ? 1 : 1100;
+  countUp($("#t-rev"), val(s.revenueOutside, "HBAR"), hbar(2), ms);
+  countUp($("#t-payers"), s.outsideCounterparties, (n) => String(Math.round(n)), ms);
+  countUp($("#t-teams"), teams.size, (n) => String(Math.round(n)), ms);
+  const usdcNet = val(s.net, USDC);
+  countUp($("#t-net"), val(s.net, "HBAR"), (n) => hbar(4)(n) + (usdcNet ? `<br><span style="font-size:.6em">${usdcNet.toFixed(2)}<small>USDC</small></span>` : ""), ms);
+  $("#t-net").classList.toggle("neg", val(s.net, "HBAR") < 0);
+  tilesDrawn = true;
   $("#asof").innerHTML =
     `Account <a href="${hashscanAccount(l.account)}" target="_blank" rel="noopener" class="mono">${esc(l.account)}</a>, ` +
-    `${l.summary.lines} ledger lines, ${l.summary.matched} matched on chain, ${l.summary.mismatches} mismatches. As of ${new Date(l.asOf).toLocaleString()}.`;
+    `${s.lines} ledger lines, ${s.matched} matched on chain, ${s.mismatches} mismatches. As of ${new Date(l.asOf).toLocaleString()}.`;
+}
+
+/** Where the HBAR went, as one bar: setup, swap gas, HCS writes, sellers, losses. */
+function renderWhy(l: LedgerResponse): string {
+  const s = l.summary;
+  const setup = feeOf(l, (k) => SETUP_KINDS.has(k));
+  const swaps = feeOf(l, (k) => k === "swap");
+  const hcs = val(s.feeBreakdown?.hcsMessages, "HBAR");
+  const otherFees = Math.max(0, val(s.fees, "HBAR") - setup - swaps - hcs);
+  const parts = [
+    { k: "One-time setup: accounts, topics, token association", v: setup, c: "#5b636f" },
+    { k: "Paid to sellers", v: val(s.costs, "HBAR"), c: "#c6ff3d" },
+    { k: "Swap gas (treasury)", v: swaps, c: "#7aa2ff" },
+    { k: "HCS writes (ledger and decisions)", v: hcs, c: "#34d399" },
+    { k: "Losses (seller paid, buyer not charged)", v: val(s.losses, "HBAR"), c: "#f87171" },
+    { k: "Other network fees", v: otherFees, c: "#fbbf24" },
+  ].filter((p) => p.v > 0.00001);
+  const total = parts.reduce((t, p) => t + p.v, 0) || 1;
+  const own = val(s.ownTestVolume, "HBAR");
+  const usdcCost = val(s.costs, USDC);
+  return `<div class="why">
+    <h3>Where the HBAR went</h3>
+    <div class="small muted">Spend so far: ${total.toFixed(4)} HBAR${usdcCost ? ` and ${usdcCost.toFixed(2)} USDC to sellers` : ""}.</div>
+    <div class="bar">${parts.map((p, i) => `<span title="${esc(p.k)}" style="width:${(p.v / total) * 100}%;background:${p.c};animation-delay:${i * 120}ms"></span>`).join("")}</div>
+    <div class="keys">${parts.map((p) => `<i style="background:${p.c}"></i><span>${esc(p.k)}</span><span class="v">${p.v.toFixed(4)}</span>`).join("")}</div>
+    <p class="small muted" style="margin:14px 0 0">Buyers have paid ${own.toFixed(4)} HBAR so far, all from our own test wallet, so it is shown as volume and not counted as revenue.
+    Net turns positive only with outside buyers; the largest item is setup, paid once.</p>
+  </div>`;
 }
 
 function renderBooks(l: LedgerResponse) {
@@ -108,7 +155,7 @@ function renderBooks(l: LedgerResponse) {
   <p class="small muted" style="margin:12px 0 0">Payers are labelled <span class="chip outside">outside</span>,
   <span class="chip arranged">arranged</span> (a purchase we asked someone to make) or <span class="chip own-test">own-test</span>.
   Own-test payments are shown as volume and never counted as revenue. ${s.matched} of ${s.lines} lines matched,
-  ${s.pending} pending, ${s.mismatches} mismatches.</p>`;
+  ${s.pending} pending, ${s.mismatches} mismatches.</p>${renderWhy(l)}`;
 }
 
 // ---------- tape ----------
@@ -227,6 +274,36 @@ function renderDecisions(list: { d: Decision; consensus: string }[]) {
     .join("");
 }
 
+// ---------- graph and ticker ----------
+
+let graphKey = "";
+function drawGraph() {
+  const paid = new Set(ledger?.counterparties.upstreamSellers ?? []);
+  const key = sellers.map((s) => s.ens).join() + "|" + [...paid].join();
+  if (!sellers.length || key === graphKey) return;
+  graphKey = key;
+  renderGraph(sellers, paid);
+}
+
+function renderTicker(l: LedgerResponse) {
+  const acc = byAccount();
+  const items = [...l.lines]
+    .sort((a, b) => b.ts.localeCompare(a.ts))
+    .slice(0, 24)
+    .map((x) => {
+      const ens = acc.get(x.counterparty)?.[0]?.ens.replace(/\.interchange\.eth$/, "");
+      const amt = esc(fmt(x.amount, x.asset));
+      if (x.type === "REV") return `<span class="it"><b>SELL</b> ${esc(x.counterparty)} <span class="up">+${amt}</span> · ${esc(x.label)}</span>`;
+      return `<span class="it"><b>${esc(x.type === "COST" ? "BUY" : x.type)}</b> ${esc(ens ?? x.counterparty)} <span class="dn">−${amt}</span></span>`;
+    });
+  if (!items.length) return;
+  const track = $("#ticker-track");
+  const html = items.join("") + items.join("");
+  if (track.innerHTML === html) return;
+  track.innerHTML = html;
+  track.style.setProperty("--dur", `${Math.max(30, items.length * 4)}s`);
+}
+
 // ---------- refresh loop ----------
 
 async function refreshFast() {
@@ -234,6 +311,7 @@ async function refreshFast() {
     const [cat, tape] = await Promise.all([api<CatalogueResponse>("/catalogue"), api<{ entries: TapeEntry[] }>("/tape")]);
     await loadTokens([...cat.sellers.map((s) => s.asset), ...tape.entries.map((t) => t.asset)]);
     renderCatalogue(cat);
+    drawGraph();
     renderTape(ledger, tape.entries);
   } catch (e) {
     $("#cat-sub").innerHTML = `<span class="err">Could not load the catalogue: ${esc((e as Error).message)}. The free instance may be waking up; retrying.</span>`;
@@ -248,6 +326,8 @@ async function refreshLedger() {
     ledger = l;
     renderTiles(l);
     renderBooks(l);
+    drawGraph();
+    renderTicker(l);
     const tape = await api<{ entries: TapeEntry[] }>("/tape").catch(() => ({ entries: [] }));
     renderTape(l, tape.entries);
   } catch (e) {
