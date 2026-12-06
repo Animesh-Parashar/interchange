@@ -14,24 +14,29 @@
         <div>
           <div class="eyebrow"><span>Autonomous agent</span><span>x402</span><span>Hedera</span><span>ENSv2</span></div>
           <h1>A broker agent that buys from other agents <em>so you don't have to.</em></h1>
-          <p>
-            Interchange is an autonomous agent with its own Hedera testnet account. You pay it once over
-            <a href="https://x402.org" target="_blank" rel="noopener">x402</a>; it buys the parts of the answer from other
-            teams' live x402 endpoints, pays each of them from its own account, and keeps a margin. If a part cannot be delivered,
-            even after one substitute seller, your payment is never settled.
+          <p class="lead">
+            Pay once over <a href="https://x402.org" target="_blank" rel="noopener">x402</a>. Interchange buys each part of the
+            answer from other teams' live agents, pays them from its own Hedera account and keeps a margin.
           </p>
-          <p>
-            Every seller is an ENSv2 subname under <code>interchange.eth</code> on Sepolia, read at request time. Every payment
-            and every routing decision is written to Hedera Consensus Service. All figures on this page are read live from the
-            API and the Hedera mirror node.
-          </p>
+          <ul class="points">
+            <li><span class="ic">01</span><div><b>Charged only on full delivery.</b> If a part fails, even after one substitute seller, your payment is never settled.</div></li>
+            <li><span class="ic">02</span><div><b>ENS is the routing table.</b> Every seller is an ENSv2 subname under <code>interchange.eth</code>, read on each request.</div></li>
+            <li><span class="ic">03</span><div><b>Books anyone can check.</b> Every payment and routing decision goes to Hedera Consensus Service.</div></li>
+          </ul>
           <div class="cta">
             <a class="btn" href="/pay/">Buy a pre-trade pack <span class="arr">→</span></a>
             <a class="btn ghost" href="/integrate/">Call it from code <span class="arr">→</span></a>
           </div>
+          <div class="hstats">
+            <div><span class="v" id="hs-sellers">–</span><span class="k">sellers on ENS</span></div>
+            <div><span class="v" id="hs-teams">–</span><span class="k">teams listed</span></div>
+            <div><span class="v" id="hs-paid">–</span><span class="k">teams paid</span></div>
+            <div><span class="v" id="hs-lines">–</span><span class="k">ledger lines on chain</span></div>
+          </div>
         </div>
         <div class="graph" id="graph">
           <div class="cap"><span class="dot"></span>Routing graph · sellers read from ENS</div>
+          <div class="step-cap" id="graph-step">waiting for an order…</div>
           <svg id="net" viewBox="0 0 600 480" role="img" aria-label="Interchange and the sellers it routes to"></svg>
           <div class="legend"><span><i style="background:#c6ff3d"></i>team we have paid</span><span><i style="background:#5b636f"></i>listed seller</span><span><i style="background:#7aa2ff"></i>buyer payment</span><span><i style="background:#34d399"></i>delivery</span></div>
         </div>

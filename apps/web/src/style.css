@@ -73,7 +73,8 @@ header.top .net { display: flex; align-items: center; gap: 8px; font: 500 12px v
 .ticker .it .dn { color: var(--warn); }
 
 /* ---------- hero ---------- */
-.hero { padding: 56px 0 24px; }
+.hero { padding: 64px 0 24px; }
+.hero.split { min-height: calc(100vh - 230px); }
 .hero.split { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 48px; align-items: center; }
 .eyebrow { font: 500 12px var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .eyebrow span + span::before { content: "/"; color: var(--dim); margin-right: 10px; }
@@ -81,6 +82,20 @@ header.top .net { display: flex; align-items: center; gap: 8px; font: 500 12px v
 .hero h1 em { font-style: normal; color: var(--accent); }
 .hero p { margin: 0 0 12px; color: var(--muted); max-width: 760px; font-size: 17px; }
 .hero p a { text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+.hero p.lead { font-size: 19px; color: #b9c0ca; max-width: 640px; }
+.points { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 12px; max-width: 640px; }
+.points li { display: flex; gap: 14px; align-items: flex-start; color: var(--muted); font-size: 15px; }
+.points b { color: var(--ink); font-weight: 600; }
+.points .ic { flex: none; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line2); display: grid; place-items: center; font: 500 11px var(--mono); color: var(--accent); margin-top: 1px; }
+.hstats { display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 0; margin-top: 34px; border-top: 1px solid var(--line); padding-top: 20px; }
+.hstats div { padding-right: 28px; margin-right: 28px; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.hstats div:last-child { border-right: none; }
+.hstats .v { font: 500 28px var(--mono); letter-spacing: -0.03em; color: var(--ink); }
+.hstats .k { font: 500 10.5px var(--mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-top: 2px; }
+.graph .step-cap { position: absolute; right: 18px; top: 12px; font: 500 12px var(--mono); color: var(--ink); background: var(--panel2); border: 1px solid var(--line2); border-radius: 999px; padding: 4px 12px; transition: border-color 0.3s; }
+.graph .step-cap.pay { border-color: var(--blue); color: var(--blue); }
+.graph .step-cap.buy { border-color: var(--accent); color: var(--accent); }
+.graph .step-cap.ok { border-color: var(--good); color: var(--good); }
 .cta { display: flex; gap: 12px; margin-top: 26px; flex-wrap: wrap; }
 .btn { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; padding: 12px 20px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); border: 1px solid var(--accent); transition: transform 0.2s var(--ease), background 0.2s; }
 .btn:hover { color: var(--accent-ink); transform: translateY(-2px); }
@@ -95,8 +110,10 @@ header.top .net { display: flex; align-items: center; gap: 8px; font: 500 12px v
 .graph .cap { position: absolute; left: 18px; top: 14px; font: 500 11px var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); display: flex; gap: 8px; align-items: center; }
 .graph .legend { position: absolute; left: 18px; bottom: 14px; right: 18px; display: flex; gap: 16px; flex-wrap: wrap; font: 11px var(--mono); color: var(--muted); }
 .graph .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
-.graph .edge { stroke: var(--line2); stroke-width: 1; }
-.graph .edge.paid { stroke: #3d4a1f; }
+.graph .edge { stroke: var(--line2); stroke-width: 1; fill: none; }
+.graph .edge.faint { stroke-opacity: 0.55; }
+.graph .mesh { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
+.graph .edge.paid { stroke: #4d5e22; stroke-width: 1.3; }
 .graph .node circle { fill: var(--panel2); stroke: var(--line2); stroke-width: 1.2; }
 .graph .node.paid circle { stroke: var(--accent); }
 .graph .node.paid .core { fill: var(--accent); stroke: none; }

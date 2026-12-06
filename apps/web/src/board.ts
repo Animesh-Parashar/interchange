@@ -283,6 +283,13 @@ function drawGraph() {
   if (!sellers.length || key === graphKey) return;
   graphKey = key;
   renderGraph(sellers, paid);
+  const teams = new Set(sellers.map((s) => s.team ?? s.payTo));
+  $("#hs-sellers").textContent = String(sellers.filter((s) => s.source.kind === "ens").length);
+  $("#hs-teams").textContent = String(teams.size);
+  if (ledger) {
+    $("#hs-paid").textContent = String(upstreamTeams(ledger).size);
+    $("#hs-lines").textContent = `${ledger.summary.matched}/${ledger.summary.lines}`;
+  }
 }
 
 function renderTicker(l: LedgerResponse) {
