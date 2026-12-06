@@ -153,3 +153,17 @@ test("/buy prices from the ENS record, not the seed, when a resolver is set", as
   const other = seed.find((s) => s.ens !== onEns.ens)!;
   assert.equal((await app.request(`/buy/${other.ens}`)).status, 404);
 });
+
+test("/resolve shows the seller as ENS has it and the /buy quote", async () => {
+  const { loadSeed } = await import("./app.ts");
+  const seed = loadSeed("ix-test.eth");
+  const onEns = { ...seed.find((s) => s.asset === "HBAR")!, price: "2000000" };
+  const app = createApp({ sellers: () => seed, tape: () => [], resolveSeller: async (n) => (n === onEns.ens ? onEns : null) });
+  const res = await app.request(`/resolve/${onEns.ens}`);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { source: string; seller: { price: string }; buyQuote: { amount: string }[] };
+  assert.equal(body.source, "ens");
+  assert.equal(body.seller.price, "2000000");
+  assert.equal(body.buyQuote[0]!.amount, "2100000");
+  assert.equal((await app.request("/resolve/nobody.ix-test.eth")).status, 404);
+});

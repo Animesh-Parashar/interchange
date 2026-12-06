@@ -67,7 +67,7 @@ export function createApp(deps: AppDeps) {
     c.json({
       name: "Interchange",
       about: "x402 broker agent on Hedera; sellers are ENSv2 subnames",
-      routes: ["/catalogue", "/buy/:ensName", "/pack/pretrade", "/ledger", "/tape", "/claim", "/claim/:ens/typed-data", "/.well-known/x402"],
+      routes: ["/catalogue", "/resolve/:ensName", "/buy/:ensName", "/pack/pretrade", "/ledger", "/tape", "/claim", "/claim/:ens/typed-data", "/.well-known/x402"],
       pages: deps.web ? ["/", "/pay", "/integrate", "/sellers"] : [],
     });
   app.get("/api", index);
@@ -97,6 +97,18 @@ export function createApp(deps: AppDeps) {
     }
     return seller;
   };
+
+  // Free lookup: the seller as the router reads it from ENS right now, and what /buy would charge.
+  app.get("/resolve/:ensName", async (c) => {
+    try {
+      const seller = await findSeller(c.req.param("ensName") ?? "");
+      const q = (deps.quote ?? ((s: Seller) => marginQuote(s)))(seller);
+      return c.json({ source: deps.resolveSeller ? "ens" : "seed", seller, buyQuote: Array.isArray(q) ? q : [q] });
+    } catch (e) {
+      if (e instanceof QuoteError) return c.json({ error: e.message }, e.status);
+      throw e;
+    }
+  });
 
   // Paid: verify the buyer's payment, buy upstream, settle the buyer only if the purchase succeeded.
   const paywall = deps.paywall;

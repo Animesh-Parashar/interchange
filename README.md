@@ -176,6 +176,7 @@ The JSON index moved to `GET /api` (`GET /` still returns it to clients that ask
 | Route | |
 |---|---|
 | `GET /catalogue` | sellers with price, category and reliability |
+| `GET /resolve/:ensName` | one seller as the router reads it from ENS right now, and what `/buy` would charge |
 | `GET /buy/:ensName` | buy one seller's output through Interchange (x402) |
 | `POST /pack/pretrade` | the composed pre-trade pack (x402) |
 | `GET /ledger` | books rebuilt from the mirror node |
