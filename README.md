@@ -236,5 +236,5 @@ Work in progress during the hackathon.
 - Live: HCS-14 identity and a listing in the HOL Registry Broker (protocol x402).
 - Working on testnet: the composed pre-trade pack. One buyer payment of 0.767 HBAR bought a price signal (Darwin Desk flow, HBAR), a risk ruling (Naysayer, USDC) and a pool-health report (wader, HBAR) in parallel, under one order id on the tape, the ledger topic and the decision topic.
 - Running: hourly probes of 28 seller subnames, LLM categories, scored selection and the balance-aware margin.
-- Running on testnet: treasury cycles (LLM decision, bought price signal, decisions on HCS); no swap yet, see Treasury.
+- Running on testnet: treasury cycles (LLM decision, bought price signal, decisions on HCS). No swap so far: on real demand the model holds, because USDC already covers the next 50 packs.
 - In progress: the board.
